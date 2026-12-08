@@ -1,43 +1,45 @@
-# Foot90Quiz — Backend
+# Foot90Quiz API
 
-Laravel 12 API + admin backend for **Foot90Quiz** (`90.qla.dev`), the football-trivia app.
-This is the **backend** repo; the Expo/React Native client lives in a separate repo.
+Laravel serves the Expo app from `/api` and uses the MariaDB connection set in
+the backend environment. The production base URL is
+`https://foot90quiz.app/backend/api`.
 
-> Status: **plain Laravel scaffold** (fresh install). Domain features are built on top of this base.
+`POST /api/guest` issues a Sanctum bearer token. The token authorizes profile
+updates, matches, and live room membership. The leaderboard and health check
+are public. Laravel grades answers, manages World token debits, and sends
+clients the current match or room snapshot. Room clients poll every two seconds.
 
-## Stack
+## Social sign-in
 
-- **Laravel** 12 (PHP 8.2+)
-- **SQLite** for local development (default `.env`); swap to MySQL/Postgres for production
-- Planned: **Filament** (or Blade) admin panel, **Laravel Reverb / Pusher** for live multiplayer
+Configure a Google OAuth Web client and an Apple Sign in with Apple Services ID for
+Foot90 Quiz. Register the HTTPS callback URLs listed in `.env.example` and set the
+matching client IDs and secrets in the production environment. Apple's client secret
+is the signed Apple client-secret JWT and needs rotation before it expires.
+Deploy the API and run its migration on the configured production MariaDB.
+The client only enables providers with server-side configuration.
 
-## Planned features
+The first connection upgrades the guest player in place. An already registered
+provider opens its existing player account. Guest progress stays separate in
+that case, and signing out returns to the guest session on that device.
 
-- **Content admin** — manage question packs, categories, questions and daily challenges
-- **Public API** — serve packs/questions to the native app, submit scores, leaderboards
-- **Live multiplayer** — rooms + realtime events over Reverb/Pusher (modelled on the existing misery-index setup)
-- **Seeders** — import the web app's `question-packs.js` into the database
+## Schema and question catalogue
 
-## Local setup
+Run `php artisan migrate --force` against the configured production MariaDB
+when deploying changes. Run `php artisan db:seed --class=QuestionSeeder --force`
+to import or refresh the 420 legacy questions. The seeder upserts by question ID.
+Matches keep their own copy of the questions they started with.
 
-```bash
-composer install
-cp .env.example .env        # already present after create-project
-php artisan key:generate
-php artisan migrate
-php artisan serve           # http://127.0.0.1:8000
-```
+Run `php artisan db:seed --class=LeagueQuestionSeeder --force` to install just the
+six competition packs on the configured production connection. This upserts the
+separate league catalogue and leaves the European and World questions intact.
 
-The default database is SQLite at `database/database.sqlite` (git-ignored). Nothing else is required to boot.
+To regenerate the seed from the sibling `webapp` checkout, run
+`node scripts/import-questions.cjs` from `backend`. The generated catalogue is
+included here so the server can seed without the web checkout.
 
-## Repo layout (monorepo-adjacent)
+## API smoke checks
 
-| Repo / folder | What it is |
-|---|---|
-| `backend/` (this repo) | Laravel API + admin |
-| `native/` | Expo / React Native client |
-| `webapp/` | Original web app (design reference) |
-
-## License
-
-Private project. All rights reserved.
+Start Laravel locally with `php artisan serve` to exercise the API using the
+configured MariaDB connection. Set `EXPO_PUBLIC_API_URL` in the native dev
+environment to the API base URL. A device using the public endpoint needs a
+valid TLS certificate for `foot90quiz.app`.

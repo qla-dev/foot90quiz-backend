@@ -2,6 +2,11 @@
 
 return [
 
+    'revenuecat' => [
+        'secret_key' => env('QUIZ_REVENUECAT_SECRET_KEY'),
+        'entitlement' => env('QUIZ_REVENUECAT_ENTITLEMENT', 'Foot90Pro'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services
@@ -32,6 +37,19 @@ return [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
+        ],
+    ],
+
+    'quiz_oauth' => [
+        'google' => [
+            'client_id' => env('QUIZ_GOOGLE_CLIENT_ID'),
+            'client_secret' => env('QUIZ_GOOGLE_CLIENT_SECRET'),
+            'redirect_uri' => env('QUIZ_GOOGLE_REDIRECT_URI'),
+        ],
+        'apple' => [
+            'client_id' => env('QUIZ_APPLE_CLIENT_ID'),
+            'client_secret' => env('QUIZ_APPLE_CLIENT_SECRET'),
+            'redirect_uri' => env('QUIZ_APPLE_REDIRECT_URI'),
         ],
     ],
 

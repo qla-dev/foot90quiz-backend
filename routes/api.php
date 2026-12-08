@@ -1,0 +1,34 @@
+<?php
+
+use App\Http\Controllers\PlayerController;
+use App\Http\Controllers\QuizController;
+use App\Http\Controllers\RoomController;
+use App\Http\Controllers\SocialSignInController;
+use App\Services\Foot90Pro;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/health', fn () => ['status' => 'ok']);
+Route::post('/guest', [PlayerController::class, 'guest'])->middleware('throttle:20,1');
+Route::get('/leaderboard', [PlayerController::class, 'leaderboard'])->middleware('throttle:60,1');
+Route::get('/auth/providers', [SocialSignInController::class, 'providers'])->middleware('throttle:60,1');
+Route::match(['get', 'post'], '/auth/social/{provider}/callback', [SocialSignInController::class, 'callback'])
+    ->whereIn('provider', ['google', 'apple'])->middleware('throttle:30,1');
+Route::post('/auth/social/finish', [SocialSignInController::class, 'finish'])->middleware('throttle:60,1');
+
+Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
+    Route::post('/auth/social/{provider}/start', [SocialSignInController::class, 'start'])
+        ->whereIn('provider', ['google', 'apple'])->middleware('throttle:12,1');
+    Route::post('/auth/logout', [SocialSignInController::class, 'logout'])->middleware('throttle:12,1');
+    Route::get('/profile', [PlayerController::class, 'show']);
+    Route::patch('/profile', [PlayerController::class, 'update']);
+    Route::get('/subscription', fn (Request $request, Foot90Pro $pro) => $pro->status($request->user()))
+        ->middleware('throttle:30,1');
+    Route::post('/matches', [QuizController::class, 'start']);
+    Route::post('/matches/{id}/{action}', [QuizController::class, 'advance'])
+        ->whereUuid('id')->whereIn('action', ['answer', 'next', 'clue']);
+    Route::post('/rooms', [RoomController::class, 'create']);
+    Route::get('/rooms/{code}', [RoomController::class, 'show'])->where('code', '[A-Za-z0-9]{6}');
+    Route::post('/rooms/{code}/{action}', [RoomController::class, 'advance'])
+        ->where('code', '[A-Za-z0-9]{6}')->whereIn('action', ['join', 'start', 'answer', 'next', 'leave']);
+});
