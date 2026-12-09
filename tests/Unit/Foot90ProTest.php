@@ -41,4 +41,24 @@ class Foot90ProTest extends TestCase
         (new Foot90Pro)->authorizePack($user, 'world');
         Http::assertSentCount(1);
     }
+
+    public function test_entitlement_check_uses_the_public_sdk_key_without_a_secret(): void
+    {
+        config([
+            'services.revenuecat.secret_key' => null,
+            'services.revenuecat.public_key' => 'appl_fixture',
+            'services.revenuecat.entitlement' => 'Foot90Pro',
+        ]);
+        Http::fake(['api.revenuecat.com/v1/subscribers/*' => Http::response([
+            'subscriber' => ['entitlements' => ['Foot90Pro' => ['expires_date' => null]]],
+        ])]);
+        $user = new User;
+        $user->id = 12;
+
+        $status = (new Foot90Pro)->status($user);
+
+        $this->assertTrue($status['active']);
+        $this->assertStringStartsWith('foot90_', $status['appUserId']);
+        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer appl_fixture'));
+    }
 }

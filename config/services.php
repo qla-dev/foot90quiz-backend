@@ -4,6 +4,7 @@ return [
 
     'revenuecat' => [
         'secret_key' => env('QUIZ_REVENUECAT_SECRET_KEY'),
+        'public_key' => env('QUIZ_REVENUECAT_PUBLIC_KEY', 'appl_anBImHZdkXusQMpLGpXbnFLABPX'),
         'entitlement' => env('QUIZ_REVENUECAT_ENTITLEMENT', 'Foot90Pro'),
     ],
 

@@ -37,6 +37,12 @@ The first connection upgrades the guest player in place. An already registered
 provider opens its existing player account. Guest progress stays separate in
 that case, and signing out returns to the guest session on that device.
 
+## Foot90Pro subscriptions
+
+The API reads the `Foot90Pro` entitlement from RevenueCat using Foot90's public
+SDK key. Set `QUIZ_REVENUECAT_PUBLIC_KEY` to override it for another project.
+Existing deployments can still use `QUIZ_REVENUECAT_SECRET_KEY` if configured.
+
 ## Schema and question catalogue
 
 Run `php artisan migrate --force` against the configured production MariaDB

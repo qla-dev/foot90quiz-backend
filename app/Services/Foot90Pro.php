@@ -11,7 +11,7 @@ class Foot90Pro
 {
     public function status(User $user): array
     {
-        $apiKey = config('services.revenuecat.secret_key');
+        $apiKey = config('services.revenuecat.secret_key') ?: config('services.revenuecat.public_key');
         if (! $apiKey) {
             return ['appUserId' => null, 'active' => false];
         }
