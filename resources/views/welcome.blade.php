@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="icon" href="{{ asset('favicon.ico') }}?v=foot90-round" sizes="any">
+        <link rel="icon" href="{{ asset('favicon.ico') }}?v=foot90-compact" sizes="any">
 
         <title>{{ config('app.name', 'Laravel') }}</title>
 
