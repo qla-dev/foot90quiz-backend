@@ -311,3 +311,49 @@ if (function_exists('opcache_reset')) {
 }
 
 $write("\nRedeploy completed successfully in ".(time() - $startedAt)."s.\n");
+
+// Compare visibility of the same working archive in the two locations.
+if (isset($fallbackPhar) && is_readable($fallbackPhar)) {
+    $probePath = $composerHome.DIRECTORY_SEPARATOR.'composer.phar';
+    $probe = @fopen($probePath, 'x+b');
+    if ($probe !== false) {
+        try {
+            $source = fopen($fallbackPhar, 'rb');
+            $size = stream_copy_to_stream($source, $probe);
+            fclose($source);
+            fflush($probe);
+            chmod($probePath, 0600);
+            $initial = fstat($probe);
+            $write("Archive probe: copied {$size} bytes, link count {$initial['nlink']}.\n");
+
+            for ($second = 0; $second <= 45; $second++) {
+                clearstatcache(true);
+                $current = fstat($probe);
+                $exists = is_file($probePath);
+                $readable = is_readable($probePath);
+                $control = is_readable($fallbackPhar);
+                if ($second % 15 === 0 || ! $readable || ! $control) {
+                    $write(sprintf(
+                        "Archive probe +%ds UTC %s: checkout exists=%s readable=%s, open file links=%d size=%d, temporary archive readable=%s.\n",
+                        $second, gmdate('H:i:s'), $exists ? 'yes' : 'no', $readable ? 'yes' : 'no',
+                        $current['nlink'], $current['size'], $control ? 'yes' : 'no',
+                    ));
+                }
+                if (! $readable || ! $control) {
+                    break;
+                }
+                sleep(1);
+            }
+        } finally {
+            clearstatcache(true, $probePath);
+            $probeStat = @stat($probePath);
+            $handleStat = fstat($probe);
+            if ($probeStat !== false && $probeStat['ino'] === $handleStat['ino'] && $probeStat['dev'] === $handleStat['dev']) {
+                unlink($probePath);
+            }
+            fclose($probe);
+        }
+    } else {
+        $write("Archive probe could not create a new checkout archive without overwriting a file.\n");
+    }
+}
