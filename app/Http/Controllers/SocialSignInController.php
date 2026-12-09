@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\QuizNativeIdentity;
 use App\Services\QuizOAuth;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,67 @@ class SocialSignInController extends Controller
     {
         abort_unless($oauth->configured($provider) && $this->storageReady(), 503, 'This sign-in method is unavailable.');
         $input = $request->validate(['native' => ['required', 'boolean']]);
+        $attempt = $this->createAttempt($request, $provider, $input['native'], 'pending');
+
+        return response()->json([
+            'url' => $oauth->authorize($provider, $attempt['state'], $attempt['nonce'], $attempt['verifier']),
+            'ticket' => $attempt['ticket'],
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function nativeProviders(QuizNativeIdentity $identity): array
+    {
+        return ['providers' => $this->storageReady() ? $identity->providers() : []];
+    }
+
+    public function startApple(Request $request, QuizNativeIdentity $identity): JsonResponse
+    {
+        abort_unless($identity->configured('apple') && $this->storageReady(), 503, 'Apple sign-in is unavailable.');
+        $attempt = $this->createAttempt($request, 'apple', true, 'native');
+
+        return response()->json(['ticket' => $attempt['ticket'], 'nonce' => $attempt['nonce']])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function nativeSignIn(Request $request, QuizNativeIdentity $identity, string $provider): JsonResponse
+    {
+        abort_unless($identity->configured($provider) && $this->storageReady(), 503, 'This sign-in method is unavailable.');
+        $rules = ['identityToken' => ['required', 'string', 'max:8192']];
+        if ($provider === 'apple') {
+            $rules['ticket'] = ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'];
+        }
+        $input = $request->validate($rules);
+        $actor = $request->user();
+        $session = $actor->currentAccessToken();
+        abort_unless($session instanceof PersonalAccessToken, 401);
+
+        $appleAttempt = null;
+        $nonce = null;
+        if ($provider === 'apple') {
+            $appleAttempt = DB::table('quiz_social_attempts')
+                ->where('user_id', $actor->id)->where('session_id', $session->id)
+                ->where('provider', 'apple')->where('status', 'native')
+                ->where('ticket_hash', hash('sha256', $input['ticket']));
+            $nonce = (clone $appleAttempt)->where('expires_at', '>', now())->value('nonce');
+            abort_unless($nonce, 410, 'Sign-in expired. Try again.');
+        }
+        $subjectHash = hash('sha256', $identity->subject($provider, $input['identityToken'], $nonce));
+
+        return DB::transaction(function () use ($actor, $session, $provider, $subjectHash, $appleAttempt) {
+            if ($appleAttempt !== null) {
+                abort_unless($appleAttempt->where('expires_at', '>', now())->delete(), 410, 'Sign-in expired. Try again.');
+            }
+            $source = User::query()->lockForUpdate()->findOrFail($actor->id);
+            $validSession = $source->tokens()->whereKey($session->id)->lockForUpdate()->first();
+            abort_unless($validSession && (! $validSession->expires_at || $validSession->expires_at->isFuture()), 401);
+
+            return response()->json($this->linkIdentity($source, $validSession, $provider, $subjectHash))
+                ->header('Cache-Control', 'no-store');
+        }, 3);
+    }
+
+    private function createAttempt(Request $request, string $provider, bool $native, string $status): array
+    {
         $session = $request->user()->currentAccessToken();
         abort_unless($session instanceof PersonalAccessToken, 401);
 
@@ -38,7 +100,8 @@ class SocialSignInController extends Controller
             'user_id' => $request->user()->id,
             'session_id' => $session->id,
             'provider' => $provider,
-            'native' => $input['native'],
+            'native' => $native,
+            'status' => $status,
             'state_hash' => hash('sha256', $state),
             'ticket_hash' => hash('sha256', $ticket),
             'nonce' => $nonce,
@@ -46,10 +109,7 @@ class SocialSignInController extends Controller
             'expires_at' => now()->addMinutes(10),
         ]);
 
-        return response()->json([
-            'url' => $oauth->authorize($provider, $state, $nonce, $verifier),
-            'ticket' => $ticket,
-        ])->header('Cache-Control', 'no-store');
+        return compact('state', 'nonce', 'verifier', 'ticket');
     }
 
     public function callback(Request $request, QuizOAuth $oauth, string $provider)
@@ -101,6 +161,7 @@ class SocialSignInController extends Controller
         return DB::transaction(function () use ($input) {
             $attempt = DB::table('quiz_social_attempts')
                 ->where('ticket_hash', hash('sha256', $input['ticket']))
+                ->where('status', '!=', 'native')
                 ->where('expires_at', '>', now())
                 ->lockForUpdate()
                 ->first();
@@ -121,43 +182,50 @@ class SocialSignInController extends Controller
             $source = User::query()->lockForUpdate()->findOrFail($attempt->user_id);
             $session = $source->tokens()->whereKey($attempt->session_id)->lockForUpdate()->first();
             abort_unless($session && (! $session->expires_at || $session->expires_at->isFuture()), 401, 'Start sign-in again.');
-            $identities = DB::table('quiz_social_identities');
-            $alreadyLinked = (clone $identities)->where('user_id', $source->id)->exists();
-            $identity = (clone $identities)->where([
-                'provider' => $attempt->provider, 'subject_hash' => $attempt->subject_hash,
-            ]);
-
-            // The two unique keys arbitrate concurrent attempts from different devices.
-            if (! (clone $identity)->exists()) {
-                (clone $identities)->insertOrIgnore([
-                    'user_id' => $source->id,
-                    'provider' => $attempt->provider,
-                    'subject_hash' => $attempt->subject_hash,
-                ]);
-            }
-            $owner = $identity->lockForUpdate()->first();
-            abort_unless($owner, 409, 'A different account is already connected with this provider.');
-            $switched = (int) $owner->user_id !== $source->id;
-            abort_if($switched && $alreadyLinked, 409, 'This sign-in method belongs to another player.');
-
-            $user = $switched ? User::findOrFail($owner->user_id) : $source;
-            // A first sign-in upgrades the guest in place. Old guest tokens must no longer grant access.
-            if (! $switched && ! $alreadyLinked) {
-                $source->tokens()->delete();
-            } elseif (! $switched) {
-                $session->delete();
-            }
-
-            $token = $user->createToken('quiz account')->plainTextToken;
+            $result = $this->linkIdentity($source, $session, $attempt->provider, $attempt->subject_hash);
             DB::table('quiz_social_attempts')->where('id', $attempt->id)->update([
                 'status' => 'complete',
-                'sealed_token' => Crypt::encryptString($token),
-                'switched_account' => $switched,
+                'sealed_token' => Crypt::encryptString($result['token']),
+                'switched_account' => $result['switchedAccount'],
             ]);
 
-            return response()->json(['token' => $token, 'switchedAccount' => $switched])
+            return response()->json($result)
                 ->header('Cache-Control', 'no-store');
         }, 3);
+    }
+
+    private function linkIdentity(User $source, PersonalAccessToken $session, string $provider, string $subjectHash): array
+    {
+        $identities = DB::table('quiz_social_identities');
+        $alreadyLinked = (clone $identities)->where('user_id', $source->id)->exists();
+        $identity = (clone $identities)->where([
+            'provider' => $provider, 'subject_hash' => $subjectHash,
+        ]);
+
+        // The two unique keys arbitrate concurrent attempts from different devices.
+        if (! (clone $identity)->exists()) {
+            (clone $identities)->insertOrIgnore([
+                'user_id' => $source->id,
+                'provider' => $provider,
+                'subject_hash' => $subjectHash,
+            ]);
+        }
+        $owner = $identity->lockForUpdate()->first();
+        abort_unless($owner, 409, 'A different account is already connected with this provider.');
+        $switched = (int) $owner->user_id !== $source->id;
+        abort_if($switched && $alreadyLinked, 409, 'This sign-in method belongs to another player.');
+
+        $user = $switched ? User::findOrFail($owner->user_id) : $source;
+        // A first sign-in upgrades the guest in place. Old guest tokens must no longer grant access.
+        if (! $switched && ! $alreadyLinked) {
+            $source->tokens()->delete();
+        } elseif (! $switched) {
+            $session->delete();
+        }
+
+        $token = $user->createToken('quiz account')->plainTextToken;
+
+        return ['token' => $token, 'switchedAccount' => $switched];
     }
 
     public function logout(Request $request)

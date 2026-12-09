@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\RoomRealtime;
 use Illuminate\Database\Eloquent\Model;
 
 class Room extends Model
@@ -40,6 +41,7 @@ class Room extends Model
 
         return [
             'code' => $this->code,
+            'realtime' => RoomRealtime::forRoom($this),
             'host' => $this->host_id === $playerId,
             'phase' => $phase,
             'position' => $this->position,

@@ -7,8 +7,11 @@ use App\Models\QuizMatch;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\Foot90Pro;
+use App\Services\RoomRealtime;
 use App\Services\StreakProgress;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -71,7 +74,25 @@ class RoomController extends Controller
         return $room->snapshot($playerId);
     }
 
-    public function advance(Request $request, string $code, string $action, StreakProgress $streak): array
+    public function authorizeRealtime(Request $request, string $code): JsonResponse
+    {
+        $input = $request->validate([
+            'socket_id' => ['required', 'string', 'max:60', 'regex:/\A\d+\.\d+\z/'],
+            'channel_name' => ['required', 'string', 'max:80'],
+        ]);
+        $room = $this->findRoom($code);
+        abort_unless(isset($room->players[$request->user()->id]), 403);
+        $realtime = RoomRealtime::forRoom($room);
+        abort_unless($realtime, 503, 'Realtime is unavailable.');
+        abort_unless($realtime['channel'] === $input['channel_name'], 403);
+
+        $signature = Broadcast::connection('pusher')->getPusher()
+            ->authorizeChannel($realtime['channel'], $input['socket_id']);
+
+        return response()->json(json_decode($signature, true))->header('Cache-Control', 'no-store');
+    }
+
+    public function advance(Request $request, string $code, string $action, StreakProgress $streak, RoomRealtime $realtime): array
     {
         $rule = match ($action) {
             'join' => ['name' => ['required', 'string', 'max:18']],
@@ -81,10 +102,11 @@ class RoomController extends Controller
         };
         $input = $request->validate($rule);
 
-        return DB::transaction(function () use ($request, $code, $action, $input, $streak) {
+        return DB::transaction(function () use ($request, $code, $action, $input, $streak, $realtime) {
             $room = $this->findRoom($code, lock: true);
             $playerId = $request->user()->id;
             $players = $room->players;
+            $phaseBefore = $room->phaseNow();
             if ($action === 'join') {
                 if (! isset($players[$playerId])) {
                     abort_unless($room->phase === 'lobby', 409, 'This match has already started.');
@@ -145,6 +167,9 @@ class RoomController extends Controller
             }
             if ($room->isDirty()) {
                 $room->save();
+                if ($action !== 'answer' || $phaseBefore !== $room->phaseNow()) {
+                    DB::afterCommit(fn () => $realtime->publish($room));
+                }
             }
 
             return $action === 'leave' ? ['phase' => 'closed'] : $room->snapshot($playerId);

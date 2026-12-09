@@ -7,9 +7,24 @@ the backend environment. The production base URL is
 `POST /api/guest` issues a Sanctum bearer token. The token authorizes profile
 updates, matches, and live room membership. The leaderboard and health check
 are public. Laravel grades answers, manages World token debits, and sends
-clients the current match or room snapshot. Room clients poll every two seconds.
+clients the current match or room snapshot.
+
+## Multiplayer realtime
+
+Set `BROADCAST_CONNECTION=pusher` and the four `PUSHER_APP_*` settings in the
+server environment. Active room members can authorize their own private
+`foot90-room` channel with a Sanctum token. Events tell clients to fetch a new
+snapshot after a room change is committed. Polling covers disconnects, missing
+configuration, and round timers. Rebuild the Laravel config cache after changing
+the environment.
 
 ## Social sign-in
+
+Native builds use Apple identity tokens on iOS and Google identity tokens on
+Android and iOS. Enable Sign in with Apple on the Foot90 Apple App ID
+`90.qla.dev`. For Google, place the Foot90 web and iOS OAuth client IDs in
+`QUIZ_GOOGLE_NATIVE_WEB_CLIENT_ID` and `QUIZ_GOOGLE_NATIVE_IOS_CLIENT_ID`.
+The API verifies the signed tokens against each provider's public keys.
 
 Configure a Google OAuth Web client and an Apple Sign in with Apple Services ID for
 Foot90 Quiz. Register the HTTPS callback URLs listed in `.env.example` and set the

@@ -12,12 +12,16 @@ Route::get('/health', fn () => ['status' => 'ok']);
 Route::post('/guest', [PlayerController::class, 'guest'])->middleware('throttle:20,1');
 Route::get('/leaderboard', [PlayerController::class, 'leaderboard'])->middleware('throttle:60,1');
 Route::get('/auth/providers', [SocialSignInController::class, 'providers'])->middleware('throttle:60,1');
+Route::get('/auth/native/providers', [SocialSignInController::class, 'nativeProviders'])->middleware('throttle:60,1');
 Route::match(['get', 'post'], '/auth/social/{provider}/callback', [SocialSignInController::class, 'callback'])
     ->whereIn('provider', ['google', 'apple'])->middleware('throttle:30,1');
 Route::post('/auth/social/finish', [SocialSignInController::class, 'finish'])->middleware('throttle:60,1');
 
 Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
     Route::post('/auth/social/{provider}/start', [SocialSignInController::class, 'start'])
+        ->whereIn('provider', ['google', 'apple'])->middleware('throttle:12,1');
+    Route::post('/auth/native/apple/start', [SocialSignInController::class, 'startApple'])->middleware('throttle:12,1');
+    Route::post('/auth/native/{provider}', [SocialSignInController::class, 'nativeSignIn'])
         ->whereIn('provider', ['google', 'apple'])->middleware('throttle:12,1');
     Route::post('/auth/logout', [SocialSignInController::class, 'logout'])->middleware('throttle:12,1');
     Route::get('/profile', [PlayerController::class, 'show']);
@@ -28,6 +32,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
     Route::post('/matches/{id}/{action}', [QuizController::class, 'advance'])
         ->whereUuid('id')->whereIn('action', ['answer', 'next', 'clue']);
     Route::post('/rooms', [RoomController::class, 'create']);
+    Route::post('/rooms/{code}/realtime/auth', [RoomController::class, 'authorizeRealtime'])->where('code', '[A-Za-z0-9]{6}');
     Route::get('/rooms/{code}', [RoomController::class, 'show'])->where('code', '[A-Za-z0-9]{6}');
     Route::post('/rooms/{code}/{action}', [RoomController::class, 'advance'])
         ->where('code', '[A-Za-z0-9]{6}')->whereIn('action', ['join', 'start', 'answer', 'next', 'leave']);

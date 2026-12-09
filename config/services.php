@@ -53,4 +53,9 @@ return [
         ],
     ],
 
+    'quiz_native_oauth' => [
+        'apple' => env('QUIZ_APPLE_NATIVE_CLIENT_ID', '90.qla.dev'),
+        'google_web' => env('QUIZ_GOOGLE_NATIVE_WEB_CLIENT_ID'),
+        'google_ios' => env('QUIZ_GOOGLE_NATIVE_IOS_CLIENT_ID'),
+    ],
 ];
