@@ -325,6 +325,7 @@ if (isset($fallbackPhar) && is_readable($fallbackPhar)) {
             chmod($probePath, 0600);
             $initial = fstat($probe);
             $write("Archive probe: copied {$size} bytes, link count {$initial['nlink']}.\n");
+            $directoryStat = stat($composerHome);
 
             for ($second = 0; $second <= 45; $second++) {
                 clearstatcache(true);
@@ -332,14 +333,35 @@ if (isset($fallbackPhar) && is_readable($fallbackPhar)) {
                 $exists = is_file($probePath);
                 $readable = is_readable($probePath);
                 $control = is_readable($fallbackPhar);
-                if ($second % 15 === 0 || ! $readable || ! $control) {
+                if ($second === 0 || $second === 5 || $second % 15 === 0) {
                     $write(sprintf(
                         "Archive probe +%ds UTC %s: checkout exists=%s readable=%s, open file links=%d size=%d, temporary archive readable=%s.\n",
                         $second, gmdate('H:i:s'), $exists ? 'yes' : 'no', $readable ? 'yes' : 'no',
                         $current['nlink'], $current['size'], $control ? 'yes' : 'no',
                     ));
                 }
-                if (! $readable || ! $control) {
+                if (! $readable && ($second === 0 || $second === 5)) {
+                    $pathInfo = @lstat($probePath);
+                    $parent = @stat($composerHome);
+                    $write('Archive probe: lstat '.($pathInfo === false ? 'failed' : 'succeeded')
+                        .', parent inode '.($parent !== false && $parent['ino'] === $directoryStat['ino'] ? 'unchanged' : 'changed or missing').".\n");
+                    foreach (glob('/proc/self/fd/*') ?: [] as $descriptor) {
+                        $descriptorStat = @stat($descriptor);
+                        if ($descriptorStat === false || $descriptorStat['dev'] !== $current['dev'] || $descriptorStat['ino'] !== $current['ino']) {
+                            continue;
+                        }
+
+                        $target = @readlink($descriptor);
+                        $write('Archive probe: open descriptor '.match (true) {
+                            $target === false => 'target unavailable',
+                            $target === $probePath => 'remains at original path',
+                            str_ends_with($target, ' (deleted)') => 'reports a deleted path',
+                            default => 'reports a moved path under '.basename(dirname($target)),
+                        }.".\n");
+                        break;
+                    }
+                }
+                if (! $control || (! $readable && $second >= 5)) {
                     break;
                 }
                 sleep(1);
