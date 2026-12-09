@@ -42,7 +42,10 @@ ini_set('output_buffering', '0');
 ini_set('zlib.output_compression', '0');
 
 $baseDir = dirname(__DIR__);
-chdir($baseDir);
+if (! chdir($baseDir)) {
+    echo "Could not enter the backend directory.\n";
+    exit(1);
+}
 putenv('COMPOSER_ALLOW_SUPERUSER=1');
 putenv('COMPOSER_NO_INTERACTION=1');
 
@@ -220,7 +223,8 @@ if ($pullExit !== 0) {
 }
 
 $composerPhar = $baseDir.DIRECTORY_SEPARATOR.'composer.phar';
-$localComposer = $phpCommand.' '.$shellArg($composerPhar);
+// Use the CLI working directory so host aliases do not affect PHP's script path.
+$localComposer = $phpCommand.' '.$shellArg('composer.phar');
 $composer = null;
 
 if (is_file($composerPhar)) {
@@ -237,9 +241,10 @@ if ($composer === null) {
     if ($globalComposer !== null) {
         $composer = $shellArg($globalComposer);
     } else {
-        $fallbackPhar = $composerHome.DIRECTORY_SEPARATOR.'composer.phar';
+        $fallbackPath = '.composer'.DIRECTORY_SEPARATOR.'composer.phar';
+        $fallbackPhar = $baseDir.DIRECTORY_SEPARATOR.$fallbackPath;
         if (is_file($fallbackPhar) || $downloadComposer($fallbackPhar, $write)) {
-            $composer = $phpCommand.' '.$shellArg($fallbackPhar);
+            $composer = $phpCommand.' '.$shellArg($fallbackPath);
         }
     }
 }
