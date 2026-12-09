@@ -55,7 +55,7 @@ return [
 
     'quiz_native_oauth' => [
         'apple' => env('QUIZ_APPLE_NATIVE_CLIENT_ID', '90.qla.dev'),
-        'google_web' => env('QUIZ_GOOGLE_NATIVE_WEB_CLIENT_ID'),
-        'google_ios' => env('QUIZ_GOOGLE_NATIVE_IOS_CLIENT_ID'),
+        'google_web' => env('QUIZ_GOOGLE_NATIVE_WEB_CLIENT_ID', '55969805341-4s6hf24e6oa6ro7mjho8u0elep32iu97.apps.googleusercontent.com'),
+        'google_ios' => env('QUIZ_GOOGLE_NATIVE_IOS_CLIENT_ID', '55969805341-qm2gero4op9cpv0fli886dtq5gfkkugk.apps.googleusercontent.com'),
     ],
 ];
