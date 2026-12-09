@@ -7,6 +7,7 @@ use App\Models\QuizMatch;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\Foot90Pro;
+use App\Services\QuizScoring;
 use App\Services\RoomRealtime;
 use App\Services\StreakProgress;
 use Illuminate\Http\JsonResponse;
@@ -136,14 +137,25 @@ class RoomController extends Controller
                         }
                         break;
                     case 'answer':
+                        $remaining = $room->deadline ? $room->deadline->getTimestampMs() - now()->getTimestampMs() : 0;
                         if ($room->phaseNow() === 'playing' && $room->position === (int) $input['position'] &&
-                            ! isset($room->answers[$playerId])) {
+                            $remaining > 0 && ! isset($room->answers[$playerId])) {
                             $choice = (int) $input['choice'];
                             $room->answers = $room->answers + [$playerId => $choice];
-                            if ($choice === $room->questions[$room->position]['answer']) {
-                                $players[$playerId]['score']++;
-                                $streak->recordLiveCorrect($room->id, $room->position, $playerId, $room->deadline);
+                            $correct = $choice === $room->questions[$room->position]['answer'];
+                            $player = &$players[$playerId];
+                            $xp = QuizScoring::INCORRECT;
+                            if ($correct) {
+                                $combo = ($player['lastCorrectPosition'] ?? -2) === $room->position - 1
+                                    ? $player['combo'] + 1 : 1;
+                                $xp = QuizScoring::correctAnswer($remaining, $room->seconds, $combo);
+                                $player['combo'] = $combo;
+                                $player['lastCorrectPosition'] = $room->position;
                             }
+                            $player['xp'] = Room::playerXp($player) + $xp;
+                            $player['lastXp'] = $xp;
+                            unset($player);
+                            $streak->recordLiveAnswer($room->id, $room->position, $playerId, $room->deadline, $xp, $correct);
                         }
                         break;
                     case 'next':
@@ -151,6 +163,7 @@ class RoomController extends Controller
                         if ($room->phaseNow() === 'review' && $room->position === (int) $input['position']) {
                             if ($room->position + 1 === count($room->questions)) {
                                 $room->phase = 'finished';
+                                $this->awardWinner($room, $players);
                             } else {
                                 $room->position++;
                                 $room->answers = [];
@@ -163,7 +176,7 @@ class RoomController extends Controller
 
             $room->players = $players;
             if (in_array($action, ['answer', 'leave'], true) && in_array($room->phaseNow(), ['review', 'closed'], true)) {
-                $streak->revealLiveCorrect($room->id, $room->position);
+                $streak->revealLiveAnswers($room->id, $room->position);
             }
             if ($room->isDirty()) {
                 $room->save();
@@ -174,6 +187,28 @@ class RoomController extends Controller
 
             return $action === 'leave' ? ['phase' => 'closed'] : $room->snapshot($playerId);
         }, 3);
+    }
+
+    private function awardWinner(Room $room, array &$players): void
+    {
+        if (count($players) < 2) {
+            return;
+        }
+        $scores = array_map(Room::playerXp(...), $players);
+        $highest = max($scores);
+        $winners = array_keys($scores, $highest, true);
+        if ($highest === 0 || count($winners) !== 1) {
+            return;
+        }
+        $winner = $winners[0];
+        DB::table('quiz_live_wins')->insert([
+            'room_id' => $room->id,
+            'user_id' => $winner,
+            'day' => StreakProgress::day()->toDateString(),
+            'xp' => QuizScoring::WIN,
+        ]);
+        $players[$winner]['xp'] = $highest + QuizScoring::WIN;
+        $players[$winner]['winBonus'] = QuizScoring::WIN;
     }
 
     private function findRoom(string $code, bool $lock = false): Room

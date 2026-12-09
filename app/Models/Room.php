@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\QuizScoring;
 use App\Services\RoomRealtime;
 use Illuminate\Database\Eloquent\Model;
 
@@ -33,6 +34,11 @@ class Room extends Model
         return $this->phase;
     }
 
+    public static function playerXp(array $player): int
+    {
+        return $player['xp'] ?? $player['score'] * QuizScoring::CORRECT;
+    }
+
     public function snapshot(int $playerId): array
     {
         $phase = $this->phaseNow();
@@ -50,8 +56,9 @@ class Room extends Model
             'players' => collect($this->players)->map(fn ($player, $id) => [
                 'id' => (int) $id,
                 'name' => $player['name'],
-                'score' => $player['score'] - (int) ($phase === 'playing' &&
-                    ($this->answers[$id] ?? null) === $question['answer']),
+                'score' => self::playerXp($player) - ($phase === 'playing' && isset($this->answers[$id])
+                    ? ($player['lastXp'] ?? ($this->answers[$id] === $question['answer'] ? QuizScoring::CORRECT : 0)) : 0),
+                'winBonus' => $player['winBonus'] ?? 0,
                 'host' => (int) $id === $this->host_id,
             ])->values()->all(),
             'choice' => $this->answers[$playerId] ?? null,

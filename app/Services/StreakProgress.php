@@ -21,39 +21,54 @@ class StreakProgress
         $matches = DB::table('quiz_matches')->where('user_id', $userId)
             ->where(function ($query) {
                 $query->where('correct', '>', 0)
+                    ->orWhere('xp', '>', 0)
                     ->orWhere(fn ($daily) => $daily->whereNotNull('daily_date')->whereNotNull('finished_at'));
             })
             ->cursor(['answers', 'daily_date', 'finished_at']);
-        $liveDays = DB::table('quiz_live_correct_answers')->where('user_id', $userId)
-            ->where('visible_after', '<=', now())->selectRaw('day, COUNT(*) AS correct')->groupBy('day')->cursor();
+        $liveDays = DB::table('quiz_live_answers')->where('user_id', $userId)
+            ->where('visible_after', '<=', now())
+            ->selectRaw('day, SUM(CASE WHEN is_correct THEN 1 ELSE 0 END) AS correct, SUM(xp) AS xp')
+            ->groupBy('day')->cursor();
+        $today = self::day();
+        $result = $this->summarize($today, $matches, $liveDays);
+        $wins = DB::table('quiz_live_wins')->where('user_id', $userId)->where('day', '<=', $today->toDateString())
+            ->selectRaw('day, SUM(xp) AS xp')->groupBy('day')->pluck('xp', 'day');
+        foreach ($wins as $day => $xp) {
+            $result['xpByDay'][$day] = ($result['xpByDay'][$day] ?? 0) + (int) $xp;
+        }
+        $result['todayXp'] = $result['xpByDay'][$result['today']] ?? 0;
 
-        return $this->summarize(self::day(), $matches, $liveDays);
+        return $result;
     }
 
-    public function recordLiveCorrect(string $roomId, int $position, int $userId, CarbonImmutable $deadline): void
+    public function recordLiveAnswer(string $roomId, int $position, int $userId, CarbonImmutable $deadline, int $xp, bool $correct): void
     {
-        DB::table('quiz_live_correct_answers')->insertOrIgnore([
+        DB::table('quiz_live_answers')->insertOrIgnore([
             'room_id' => $roomId,
             'position' => $position,
             'user_id' => $userId,
             'day' => self::day()->toDateString(),
             'visible_after' => $deadline,
+            'xp' => $xp,
+            'is_correct' => $correct,
         ]);
     }
 
-    public function revealLiveCorrect(string $roomId, int $position): void
+    public function revealLiveAnswers(string $roomId, int $position): void
     {
-        DB::table('quiz_live_correct_answers')->where('room_id', $roomId)->where('position', $position)
+        DB::table('quiz_live_answers')->where('room_id', $roomId)->where('position', $position)
             ->where('visible_after', '>', now())->update(['visible_after' => now()]);
     }
 
     public function summarize(CarbonImmutable $today, iterable $matches, iterable $liveDays): array
     {
         $todayKey = $today->toDateString();
+        $xpByDay = [];
         $days = [];
         foreach ($liveDays as $live) {
             if ($live->day <= $todayKey) {
                 $days[$live->day] = ['correct' => (int) $live->correct, 'dailyCompleted' => false];
+                $xpByDay[$live->day] = (int) ($live->xp ?? $live->correct * QuizScoring::CORRECT);
             }
         }
         foreach ($matches as $match) {
@@ -66,7 +81,9 @@ class StreakProgress
             }
 
             foreach (json_decode($match->answers, true, flags: JSON_THROW_ON_ERROR) as $answer) {
-                if (($answer['combo'] ?? 0) < 1) {
+                $correct = ($answer['combo'] ?? 0) > 0;
+                $xp = $answer['xp'] ?? ($correct ? QuizScoring::CORRECT : 0);
+                if ($xp === 0) {
                     continue;
                 }
                 // Older answers carry no date. Only completed matches have a known fallback date.
@@ -75,7 +92,8 @@ class StreakProgress
                     continue;
                 }
                 $days[$date] ??= ['correct' => 0, 'dailyCompleted' => false];
-                $days[$date]['correct']++;
+                $days[$date]['correct'] += (int) $correct;
+                $xpByDay[$date] = ($xpByDay[$date] ?? 0) + $xp;
             }
         }
 
@@ -102,6 +120,7 @@ class StreakProgress
 
         return [
             'today' => $todayKey,
+            'xpByDay' => $xpByDay,
             'target' => self::TARGET,
             'current' => $streak,
             'best' => $best,

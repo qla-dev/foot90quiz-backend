@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\QuizMatch;
 use App\Models\User;
+use App\Services\QuizScoring;
 use App\Services\StreakProgress;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,32 +34,27 @@ class PlayerController extends Controller
         $user = $request->user();
         $completed = QuizMatch::where('user_id', $user->id)->whereNotNull('finished_at');
         $stats = (clone $completed)->selectRaw(
-            'COUNT(*) AS played, SUM(correct) AS correct, SUM(question_count) AS total, MAX(CASE WHEN question_count = 10 THEN correct ELSE 0 END) AS best, SUM(points) AS points'
+            'COUNT(*) AS played, SUM(correct) AS correct, SUM(question_count) AS total, MAX(CASE WHEN question_count = 10 THEN correct ELSE 0 END) AS best'
         )->first();
+        $streak = app(StreakProgress::class)->forPlayer($user->id);
+        $points = (int) (QuizScoring::totals($user->id)->first()?->score ?? 0);
         $today = QuizController::today();
         $activity = [];
         for ($day = $today->subDays(6); $day <= $today; $day = $day->addDay()) {
-            $activity[$day->toDateString()] = 0;
+            $date = $day->toDateString();
+            $activity[] = ['date' => $date, 'points' => $streak['xpByDay'][$date] ?? 0];
         }
-        foreach ((clone $completed)->where('finished_at', '>=', $today->subDays(6)->utc())
-            ->get(['finished_at', 'points']) as $match) {
-            $date = $match->finished_at->setTimezone('Europe/Sarajevo')->toDateString();
-            if (array_key_exists($date, $activity)) {
-                $activity[$date] += $match->points;
-            }
-        }
+        unset($streak['xpByDay']);
         $recentMatches = (clone $completed)->latest('finished_at')->orderByDesc('id')->limit(4)
-            ->get(['id', 'mode', 'correct', 'question_count', 'points', 'finished_at'])
+            ->get(['id', 'mode', 'correct', 'question_count', 'xp', 'finished_at'])
             ->map(fn (QuizMatch $match) => [
                 'id' => $match->id,
                 'mode' => $match->mode,
                 'correct' => $match->correct,
                 'count' => $match->question_count,
-                'points' => $match->points,
+                'points' => $match->earnedXp(),
                 'finishedAt' => $match->finished_at->toISOString(),
             ])->all();
-        $streak = app(StreakProgress::class)->forPlayer($user->id);
-
         return [
             'id' => $user->id,
             'name' => $user->name,
@@ -66,12 +62,10 @@ class PlayerController extends Controller
             'played' => (int) $stats->played,
             'accuracy' => $stats->total ? (int) round($stats->correct * 100 / $stats->total) : null,
             'best' => (int) $stats->best,
-            'points' => (int) $stats->points,
+            'points' => $points,
             'streak' => $streak['current'],
             'streakProgress' => $streak,
-            'activity' => collect($activity)->map(fn (int $points, string $date) => [
-                'date' => $date, 'points' => $points,
-            ])->values()->all(),
+            'activity' => $activity,
             'recentMatches' => $recentMatches,
             'signInMethods' => Schema::hasTable('quiz_social_identities')
                 ? DB::table('quiz_social_identities')->where('user_id', $user->id)->orderBy('provider')->pluck('provider')->all()
@@ -88,11 +82,10 @@ class PlayerController extends Controller
 
     public function leaderboard(): array
     {
-        return QuizMatch::query()
-            ->join('users', 'users.id', '=', 'quiz_matches.user_id')
-            ->whereNotNull('finished_at')
-            ->groupBy('users.id', 'users.name')
-            ->selectRaw('users.id, users.name, SUM(quiz_matches.points) AS score')
+        return DB::query()->fromSub(QuizScoring::totals(), 'totals')
+            ->join('users', 'users.id', '=', 'totals.user_id')
+            ->select('users.id', 'users.name', 'totals.score')
+            ->where('totals.score', '>', 0)
             ->orderByDesc('score')
             ->orderBy('users.id')
             ->limit(50)

@@ -29,6 +29,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
     Route::get('/subscription', fn (Request $request, Foot90Pro $pro) => $pro->status($request->user()))
         ->middleware('throttle:30,1');
     Route::post('/matches', [QuizController::class, 'start']);
+    Route::post('/party/questions', [QuizController::class, 'partyQuestions']);
     Route::post('/matches/{id}/{action}', [QuizController::class, 'advance'])
         ->whereUuid('id')->whereIn('action', ['answer', 'next', 'clue']);
     Route::post('/rooms', [RoomController::class, 'create']);

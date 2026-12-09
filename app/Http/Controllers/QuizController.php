@@ -6,6 +6,7 @@ use App\Models\Question;
 use App\Models\QuizMatch;
 use App\Models\User;
 use App\Services\Foot90Pro;
+use App\Services\QuizScoring;
 use App\Services\StreakProgress;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -17,6 +18,27 @@ class QuizController extends Controller
     public static function today(): CarbonImmutable
     {
         return StreakProgress::day();
+    }
+
+    public function partyQuestions(Request $request, Foot90Pro $pro): array
+    {
+        $input = $request->validate([
+            'pack' => ['required', Rule::in(Question::PACKS)],
+            'count' => ['required', 'integer', 'between:6,20'],
+        ]);
+        $pro->authorizePack($request->user(), $input['pack']);
+        $questions = Question::where('pack', $input['pack'])->where('has_clues', false)
+            ->inRandomOrder()->limit((int) $input['count'])->get();
+
+        abort_if($questions->count() < (int) $input['count'], 503, 'There are too few questions in this pack.');
+
+        return $questions->map(fn (Question $question) => [
+            'id' => $question->id,
+            'prompt' => $question->content['prompt'],
+            'options' => $question->content['options'],
+            'correctIndex' => $question->content['answer'],
+            'fact' => $question->content['fact'],
+        ])->all();
     }
 
     public function start(Request $request, Foot90Pro $pro): array
@@ -71,7 +93,7 @@ class QuizController extends Controller
                 'answers' => [],
                 'position' => 0,
                 'extra_clues' => 0,
-                'points' => 0,
+                'xp' => 0,
                 'correct' => 0,
                 'question_count' => $count,
                 'answer_seconds' => $seconds,
@@ -119,11 +141,12 @@ class QuizController extends Controller
         $choice = $remainingMs === 0 ? null : $choice;
         $correct = $choice === $match->questions[$match->position]['answer'];
         $combo = $correct ? 1 + ($answers[$match->position - 1]['combo'] ?? 0) : 0;
-        $earned = $correct ? max(100, 450 + $match->speedBonus($remainingMs) + ($combo - 1) * 75 - $match->extra_clues * 100) : 0;
-        $answers[] = ['choice' => $choice, 'combo' => $combo, 'day' => self::today()->toDateString()];
+        $earned = $correct ? QuizScoring::correctAnswer($remainingMs, $match->answerTime(), $combo)
+            : ($choice === null ? 0 : QuizScoring::INCORRECT);
+        $match->xp = $match->earnedXp() + $earned;
+        $answers[] = ['choice' => $choice, 'combo' => $combo, 'xp' => $earned, 'day' => self::today()->toDateString()];
         $match->answers = $answers;
         $match->correct += (int) $correct;
-        $match->points += $earned;
         if ($match->position === $match->question_count - 1) {
             $match->finished_at = now();
         }

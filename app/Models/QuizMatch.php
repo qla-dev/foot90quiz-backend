@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\QuizScoring;
 use Illuminate\Database\Eloquent\Model;
 
 class QuizMatch extends Model
@@ -41,12 +42,9 @@ class QuizMatch extends Model
             : self::seconds($this->mode);
     }
 
-    public function speedBonus(int $remainingMs): int
+    public function earnedXp(): int
     {
-        $default = self::seconds($this->mode);
-        $remaining = (int) ceil($remainingMs * $default / ($this->answerTime() * 1000));
-
-        return min($default, $remaining) * 12;
+        return $this->xp ?? $this->correct * QuizScoring::CORRECT;
     }
 
     public function snapshot(): array
@@ -60,7 +58,7 @@ class QuizMatch extends Model
             'mode' => $this->mode,
             'position' => $this->position,
             'count' => $this->question_count,
-            'points' => $this->points,
+            'points' => $this->earnedXp(),
             'correct' => $this->correct,
             'finished' => $this->finished_at !== null,
             'remainingMs' => max(0, $this->deadline->getTimestampMs() - now()->getTimestampMs()),
