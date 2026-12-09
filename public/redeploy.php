@@ -356,6 +356,7 @@ if (isset($fallbackPhar) && is_readable($fallbackPhar)) {
                             $target === false => 'target unavailable',
                             $target === $probePath => 'remains at original path',
                             str_ends_with($target, ' (deleted)') => 'reports a deleted path',
+                            ! str_contains($target, '/') => 'reports '.json_encode($target, JSON_INVALID_UTF8_SUBSTITUTE),
                             default => 'reports a moved path under '.basename(dirname($target)),
                         }.".\n");
                         break;
