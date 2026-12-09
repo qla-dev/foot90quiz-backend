@@ -7,6 +7,7 @@ DirectoryIndex index.php
     </IfModule>
 
     RewriteEngine On
+    RewriteRule ^(?:public/)?backend/redeploy\.php$ /redeploy.php [R=307,L]
     RewriteRule ^public(?:/|$) - [L]
     RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>

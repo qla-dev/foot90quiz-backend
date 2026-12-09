@@ -16,4 +16,11 @@ class ExampleTest extends TestCase
 
         $response->assertStatus(200);
     }
+
+    public function test_the_api_is_available_at_both_supported_prefixes(): void
+    {
+        foreach (['/api/health', '/backend/api/health'] as $path) {
+            $this->getJson($path)->assertOk()->assertExactJson(['status' => 'ok']);
+        }
+    }
 }
