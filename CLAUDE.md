@@ -21,12 +21,12 @@ This repo is **public**. All secrets (`APP_KEY`, the prod `DB_PASSWORD`, etc.) l
 Hosted on shared hosting (cPanel-style). Deployment is a **git pull on the server**, triggered by hitting a PHP endpoint — the same pattern as the other qla.dev backends (`gta-backend`, `mahala-backend`, `hideya-backend`, …):
 
 ```
-https://foot90quiz.app/backend/redeploy.php
+https://foot90quiz.app/redeploy.php
 ```
 
 `public/redeploy.php` runs, in order: `git pull --ff-only` → `composer install --no-dev` → `artisan migrate --force` → route/view/cache rebuild. It auto-finds CLI PHP, uses the committed `composer.phar` if the host has no global Composer, and streams progress as plain text. It is **unauthenticated** (matching siblings) — add a `?token=` guard here if that ever matters.
 
-**Workflow to ship a change:** commit + push to `master`, then open `…/backend/redeploy.php` in a browser (or `curl` it) and watch the log.
+**Workflow to ship a change:** commit + push to `master`, then open `…/redeploy.php` in a browser (or `curl` it) and watch the log.
 
 ## Hosting layout
 

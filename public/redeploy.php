@@ -6,7 +6,7 @@ declare(strict_types=1);
 |--------------------------------------------------------------------------
 | redeploy.php — one-hit deploy endpoint (shared-hosting friendly)
 |--------------------------------------------------------------------------
-| Hit https://foot90quiz.app/backend/redeploy.php to:
+| Hit https://foot90quiz.app/redeploy.php to:
 |   git pull --ff-only  →  composer install  →  migrate --force  →  cache rebuild
 | Mirrors the pattern used by the other qla.dev Laravel backends
 | (gta-backend, mahala-backend, hideya-backend, ...).
@@ -46,6 +46,20 @@ if (! chdir($baseDir)) {
     echo "Could not enter the backend directory.\n";
     exit(1);
 }
+
+$composerHome = $baseDir.DIRECTORY_SEPARATOR.'.composer';
+$composerCache = $composerHome.DIRECTORY_SEPARATOR.'cache';
+if (! is_dir($composerCache) && ! @mkdir($composerCache, 0755, true) && ! is_dir($composerCache)) {
+    echo "Could not create the Composer cache directory.\n";
+    exit(1);
+}
+
+$deployLock = @fopen($composerHome.DIRECTORY_SEPARATOR.'deploy.lock', 'c');
+if ($deployLock === false || ! flock($deployLock, LOCK_EX | LOCK_NB)) {
+    echo "Could not acquire the deploy lock. Check for a running deploy or a permissions issue.\n";
+    exit(1);
+}
+
 putenv('COMPOSER_ALLOW_SUPERUSER=1');
 putenv('COMPOSER_NO_INTERACTION=1');
 
@@ -60,15 +74,6 @@ if (is_file($environmentFile)) {
         if (is_string($normalizedEnvironment) && $normalizedEnvironment !== $environment) {
             file_put_contents($environmentFile, $normalizedEnvironment, LOCK_EX);
         }
-    }
-}
-
-$composerHome = $baseDir.DIRECTORY_SEPARATOR.'.composer';
-$composerCache = $composerHome.DIRECTORY_SEPARATOR.'cache';
-
-foreach ([$composerHome, $composerCache] as $directory) {
-    if (! is_dir($directory)) {
-        mkdir($directory, 0755, true);
     }
 }
 
@@ -120,7 +125,16 @@ $downloadComposer = static function (string $targetFile, callable $write): bool 
         return false;
     }
 
-    if (@file_put_contents($targetFile, $composerPhar) === false) {
+    $temporaryFile = tempnam(dirname($targetFile), 'composer-');
+    if ($temporaryFile === false) {
+        $write("Could not create a temporary Composer download file.\n");
+
+        return false;
+    }
+
+    if (@file_put_contents($temporaryFile, $composerPhar) !== strlen($composerPhar)
+        || ! @rename($temporaryFile, $targetFile)) {
+        @unlink($temporaryFile);
         $write("Could not write Composer to {$targetFile}. Check directory permissions.\n");
 
         return false;
@@ -237,7 +251,7 @@ if (is_file($composerPhar)) {
 }
 
 if ($composer === null) {
-    $globalComposer = $findExecutable(['composer']);
+    $globalComposer = $findExecutable(['composer', '/opt/cpanel/composer/bin/composer']);
     if ($globalComposer !== null) {
         $composer = $shellArg($globalComposer);
     } else {
@@ -263,12 +277,18 @@ $commands = [
     ['label' => 'Rebuilding Laravel config cache', 'command' => $phpCommand.' artisan config:cache --no-ansi'],
 ];
 
-foreach ($commands as $step) {
+foreach ($commands as $index => $step) {
     $write("\n=== {$step['label']} ===\n");
     $write("Command: {$step['command']}\n");
     $exitCode = $runCommand($step['command'], $baseDir, $write);
     if ($exitCode !== 0) {
         $write("{$step['label']} failed with exit code {$exitCode}.\n");
+        if ($index === 0) {
+            clearstatcache();
+            $write('Composer archive availability after failure: checkout '
+                .(is_readable($composerPhar) ? 'readable' : 'unavailable')
+                .', fallback '.(is_readable($composerHome.DIRECTORY_SEPARATOR.'composer.phar') ? 'readable' : 'unavailable').".\n");
+        }
         exit($exitCode);
     }
 }
