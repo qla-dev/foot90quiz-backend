@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\PlayerController;
+use App\Http\Controllers\OfflineQuizController;
 use App\Http\Controllers\QuizController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SocialSignInController;
@@ -30,6 +31,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
         ->middleware('throttle:30,1');
     Route::post('/matches', [QuizController::class, 'start']);
     Route::post('/party/questions', [QuizController::class, 'partyQuestions']);
+    Route::get('/offline/catalog/{pack}', [OfflineQuizController::class, 'catalog'])
+        ->middleware('throttle:12,1');
+    Route::post('/offline/matches', [OfflineQuizController::class, 'sync'])
+        ->middleware('throttle:45,1');
     Route::post('/matches/{id}/{action}', [QuizController::class, 'advance'])
         ->whereUuid('id')->whereIn('action', ['answer', 'next', 'clue']);
     Route::post('/rooms', [RoomController::class, 'create']);

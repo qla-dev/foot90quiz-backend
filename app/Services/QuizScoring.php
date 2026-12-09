@@ -19,6 +19,9 @@ class QuizScoring
     public static function totals(?int $userId = null): Builder
     {
         $solo = DB::table('quiz_matches')->selectRaw('user_id, COALESCE(xp, correct * ?) AS xp', [self::CORRECT]);
+        if ($userId === null) {
+            $solo->where('offline', false);
+        }
         $live = DB::table('quiz_live_answers')->where('visible_after', '<=', now())->select('user_id', 'xp');
         $wins = DB::table('quiz_live_wins')->select('user_id', 'xp');
         if ($userId !== null) {
