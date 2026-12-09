@@ -255,10 +255,22 @@ if ($composer === null) {
     if ($globalComposer !== null) {
         $composer = $shellArg($globalComposer);
     } else {
-        $fallbackPath = '.composer'.DIRECTORY_SEPARATOR.'composer.phar';
-        $fallbackPhar = $baseDir.DIRECTORY_SEPARATOR.$fallbackPath;
-        if (is_file($fallbackPhar) || $downloadComposer($fallbackPhar, $write)) {
-            $composer = $phpCommand.' '.$shellArg($fallbackPath);
+        $temporaryDirectory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'foot90-composer-'.bin2hex(random_bytes(12));
+        if (! mkdir($temporaryDirectory, 0700)) {
+            $write("Could not create a private temporary directory for Composer.\n");
+            exit(1);
+        }
+
+        $fallbackPhar = $temporaryDirectory.DIRECTORY_SEPARATOR.'composer.phar';
+        register_shutdown_function(static function () use ($fallbackPhar, $temporaryDirectory): void {
+            if (is_file($fallbackPhar)) {
+                unlink($fallbackPhar);
+            }
+            rmdir($temporaryDirectory);
+        });
+
+        if ($downloadComposer($fallbackPhar, $write)) {
+            $composer = $phpCommand.' '.$shellArg($fallbackPhar);
         }
     }
 }
@@ -287,7 +299,7 @@ foreach ($commands as $index => $step) {
             clearstatcache();
             $write('Composer archive availability after failure: checkout '
                 .(is_readable($composerPhar) ? 'readable' : 'unavailable')
-                .', fallback '.(is_readable($composerHome.DIRECTORY_SEPARATOR.'composer.phar') ? 'readable' : 'unavailable').".\n");
+                .', fallback '.(isset($fallbackPhar) && is_readable($fallbackPhar) ? 'readable' : 'unavailable').".\n");
         }
         exit($exitCode);
     }
