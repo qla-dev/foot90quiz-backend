@@ -15,6 +15,27 @@ declare(strict_types=1);
 | If you want it gated, add a shared-secret check (e.g. ?token=...) here.
 */
 
+if (PHP_SAPI !== 'cli') {
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-cache');
+    header('X-Accel-Buffering: no');
+}
+
+$unavailableFunctions = array_filter(
+    ['exec', 'proc_open', 'putenv'],
+    static fn (string $function): bool => ! function_exists($function),
+);
+
+if ($unavailableFunctions !== []) {
+    if (PHP_SAPI !== 'cli') {
+        http_response_code(500);
+    }
+
+    echo 'Redeploy requires PHP functions unavailable in this environment: '
+        .implode(', ', $unavailableFunctions).". Run the deploy from a shell with these functions enabled.\n";
+    exit(1);
+}
+
 set_time_limit(0);
 ini_set('memory_limit', '512M');
 ini_set('output_buffering', '0');
@@ -48,16 +69,9 @@ foreach ([$composerHome, $composerCache] as $directory) {
     }
 }
 
-putenv('HOME='.$composerHome);
 putenv('COMPOSER_HOME='.$composerHome);
 putenv('COMPOSER_CACHE_DIR='.$composerCache);
 putenv('COMPOSER_MEMORY_LIMIT=512M');
-
-if (PHP_SAPI !== 'cli') {
-    header('Content-Type: text/plain; charset=utf-8');
-    header('Cache-Control: no-cache');
-    header('X-Accel-Buffering: no');
-}
 
 while (ob_get_level() > 0) {
     ob_end_flush();
@@ -114,51 +128,35 @@ $downloadComposer = static function (string $targetFile, callable $write): bool 
     return true;
 };
 
-$php = $findExecutable(array_filter([
+$php = null;
+foreach (array_filter([
     PHP_SAPI === 'cli' ? PHP_BINARY : null,
     'php',
     '/usr/local/bin/php',
     '/usr/bin/php',
-    '/opt/cpanel/ea-php82/root/usr/bin/php',
     '/opt/cpanel/ea-php83/root/usr/bin/php',
     '/opt/cpanel/ea-php84/root/usr/bin/php',
-]));
+    '/opt/cpanel/ea-php82/root/usr/bin/php',
+]) as $candidate) {
+    $executable = $findExecutable([$candidate]);
+    if ($executable === null) {
+        continue;
+    }
+
+    $check = 'exit(PHP_SAPI === \'cli\' && PHP_VERSION_ID >= 80200 && PHP_VERSION_ID < 90000 ? 0 : 1);';
+    exec($shellArg($executable).' -r '.$shellArg($check).' 2>&1', $versionOutput, $versionExit);
+    if ($versionExit === 0) {
+        $php = $executable;
+        break;
+    }
+}
 
 if ($php === null) {
-    $write("Could not find CLI PHP.\n");
+    $write("Could not find CLI PHP compatible with the application's PHP 8.2+ requirement.\n");
     exit(127);
 }
 
 $phpCommand = $shellArg($php);
-$composerPhar = $baseDir.DIRECTORY_SEPARATOR.'composer.phar';
-$composer = null;
-
-if (is_file($composerPhar)) {
-    // Validate the phar is not corrupt; re-download if it is.
-    $testCmd = $phpCommand.' '.$shellArg($composerPhar).' --version 2>&1';
-    exec($testCmd, $testOut, $testExit);
-    if ($testExit !== 0) {
-        $write("Existing composer.phar appears corrupt — removing and re-downloading.\n");
-        @unlink($composerPhar);
-        if ($downloadComposer($composerPhar, $write)) {
-            $composer = $phpCommand.' '.$shellArg($composerPhar);
-        }
-    } else {
-        $composer = $phpCommand.' '.$shellArg($composerPhar);
-    }
-} else {
-    $globalComposer = $findExecutable(['composer']);
-
-    if ($globalComposer !== null) {
-        $composer = $shellArg($globalComposer);
-    } elseif ($downloadComposer($composerPhar, $write)) {
-        $composer = $phpCommand.' '.$shellArg($composerPhar);
-    }
-}
-
-if ($composer === null) {
-    exit(127);
-}
 
 $runCommand = static function (string $command, string $cwd, callable $write): int {
     $process = proc_open($command, [
@@ -221,14 +219,33 @@ if ($pullExit !== 0) {
     exit($pullExit);
 }
 
-// Re-detect Composer after pull (a committed composer.phar may have arrived).
-if (! is_file($composerPhar) && str_contains((string) $composer, 'composer.phar')) {
+$composerPhar = $baseDir.DIRECTORY_SEPARATOR.'composer.phar';
+$localComposer = $phpCommand.' '.$shellArg($composerPhar);
+$composer = null;
+
+if (is_file($composerPhar)) {
+    exec($localComposer.' --version 2>&1', $composerOutput, $composerExit);
+    if ($composerExit === 0) {
+        $composer = $localComposer;
+    } else {
+        $write("The local composer.phar could not start. Looking for another Composer installation.\n");
+    }
+}
+
+if ($composer === null) {
     $globalComposer = $findExecutable(['composer']);
     if ($globalComposer !== null) {
         $composer = $shellArg($globalComposer);
-    } elseif ($downloadComposer($composerPhar, $write)) {
-        $composer = $phpCommand.' '.$shellArg($composerPhar);
+    } else {
+        $fallbackPhar = $composerHome.DIRECTORY_SEPARATOR.'composer.phar';
+        if (is_file($fallbackPhar) || $downloadComposer($fallbackPhar, $write)) {
+            $composer = $phpCommand.' '.$shellArg($fallbackPhar);
+        }
     }
+}
+
+if ($composer === null) {
+    exit(127);
 }
 
 $commands = [
