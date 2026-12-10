@@ -106,8 +106,11 @@ class RoomController extends Controller
         $input = $request->validate($rule);
 
         return DB::transaction(function () use ($request, $code, $action, $input, $streak, $realtime) {
-            $room = $this->findRoom($code, lock: true);
             $playerId = $request->user()->id;
+            if ($action === 'join') {
+                User::query()->lockForUpdate()->findOrFail($playerId);
+            }
+            $room = $this->findRoom($code, lock: true);
             $players = $room->players;
             $phaseBefore = $room->phaseNow();
             if ($action === 'join') {

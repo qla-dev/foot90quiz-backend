@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\QuizMatch;
+use App\Models\Room;
 use App\Models\User;
 use App\Services\PlayerCountry;
 use App\Services\QuizScoring;
+use App\Services\RoomRealtime;
 use App\Services\StreakProgress;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -113,6 +115,40 @@ class PlayerController extends Controller
         $request->user()->update($request->validate(['name' => ['required', 'string', 'max:18']]));
 
         return $this->show($request, $countries);
+    }
+
+    public function destroy(Request $request, RoomRealtime $realtime, StreakProgress $streak): JsonResponse
+    {
+        $id = $request->user()->id;
+        $input = $request->validate(['profileId' => ['required', 'integer']]);
+        abort_unless((int) $input['profileId'] === $id, 409, 'The active profile has changed.');
+
+        DB::transaction(function () use ($id, $realtime, $streak) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $rooms = Room::query()->where(function (Builder $query) use ($id) {
+                $query->where('host_id', $id)
+                    ->orWhereJsonContainsKey("players->$id")
+                    ->orWhereJsonContainsKey("answers->$id");
+            })->lockForUpdate()->lazyById(100);
+            foreach ($rooms as $room) {
+                if ($room->host_id !== $id) {
+                    $before = $room->phaseNow();
+                    $players = $room->players;
+                    $answers = $room->answers;
+                    unset($players[$id], $answers[$id]);
+                    $room->update(['players' => $players, 'answers' => $answers]);
+                    if ($before === 'playing' && $room->phaseNow() === 'review') {
+                        $streak->revealLiveAnswers($room->id, $room->position);
+                    }
+                }
+                DB::afterCommit(fn () => $realtime->publish($room));
+            }
+            $user->tokens()->delete();
+            DB::table('sessions')->where('user_id', $id)->delete();
+            $user->delete();
+        }, 3);
+
+        return response()->json(['deleted' => true]);
     }
 
     public function leaderboard(): array

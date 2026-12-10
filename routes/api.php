@@ -33,6 +33,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
     Route::get('/profile', [PlayerController::class, 'show']);
     Route::get('/leaderboard/country', [PlayerController::class, 'countryLeaderboard']);
     Route::patch('/profile', [PlayerController::class, 'update']);
+    Route::delete('/profile', [PlayerController::class, 'destroy']);
     Route::get('/subscription', fn (Request $request, Foot90Pro $pro) => $pro->status($request->user()))
         ->middleware('throttle:30,1');
     Route::post('/matches', [QuizController::class, 'start']);
