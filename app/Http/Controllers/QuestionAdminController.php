@@ -7,6 +7,7 @@ use App\Models\Question;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -28,23 +29,23 @@ class QuestionAdminController extends Controller
     {
         $credentials = $request->validate([
             'username' => ['required', 'string', 'max:100'],
-            'password' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string', 'max:72'],
         ]);
-        $fingerprint = RequireQuizAdmin::fingerprint();
-        $provided = hash_hmac('sha256', $credentials['password'], (string) config('app.key'));
+        $guard = Auth::guard(RequireQuizAdmin::GUARD);
 
-        if ($fingerprint === null || $credentials['username'] !== config('quiz-admin.username') || ! hash_equals($fingerprint, $provided)) {
+        if (strlen($credentials['password']) > 72 || str_contains($credentials['password'], "\0") || ! $guard->attempt($credentials)) {
             throw ValidationException::withMessages(['username' => 'Incorrect username or password.']);
         }
 
         $request->session()->regenerate();
-        $request->session()->put(RequireQuizAdmin::SESSION_KEY, $fingerprint);
+        $request->session()->put(RequireQuizAdmin::SESSION_KEY, $guard->hashPasswordForCookie($guard->user()->getAuthPassword()));
 
         return redirect()->route(RequireQuizAdmin::routeName('index'));
     }
 
     public function logout(Request $request): RedirectResponse
     {
+        Auth::guard(RequireQuizAdmin::GUARD)->logout();
         $request->session()->forget(RequireQuizAdmin::SESSION_KEY);
         $request->session()->regenerate(true);
 

@@ -55,9 +55,10 @@ six competition packs on the configured production connection. This upserts the
 separate league catalogue and leaves the European and World questions intact.
 
 Laravel owns the question catalogue. Open `/admin` to browse and edit all eight
-packs. The username is `qla.dev`; set `FOOT90_ADMIN_PASSWORD` in the runtime
-environment and rebuild the Laravel config cache if it is enabled. The web
-edition reads its European and World packs from `/api/questions`.
+packs. After migrating, run `php artisan quiz-admin:password qla.dev` to create the
+admin or change their password. The command prompts for the password and stores
+its hash in the `quiz_admins` table. The web edition reads its European and World
+packs from `/api/questions`.
 
 ## API smoke checks
 

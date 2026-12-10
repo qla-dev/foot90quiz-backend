@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\QuizAdmin;
 use App\Models\User;
 
 return [
@@ -42,6 +43,10 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        'quiz-admin' => [
+            'driver' => 'session',
+            'provider' => 'quiz-admins',
+        ],
     ],
 
     /*
@@ -65,6 +70,10 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+        'quiz-admins' => [
+            'driver' => 'eloquent',
+            'model' => QuizAdmin::class,
         ],
 
         // 'users' => [

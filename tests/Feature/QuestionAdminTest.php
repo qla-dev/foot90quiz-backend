@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Question;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class QuestionAdminTest extends TestCase
@@ -13,7 +16,7 @@ class QuestionAdminTest extends TestCase
     public function test_admin_can_browse_seeded_packs_and_filter_questions(): void
     {
         $this->seed();
-        config(['quiz-admin.password' => 'test-dashboard-password']);
+        $this->artisan('quiz-admin:password')->expectsQuestion('Dashboard password', 'test-dashboard-password')->assertSuccessful();
 
         $this->get('/admin')->assertRedirect('/admin/login');
         $this->from('/admin/login')->post('/admin/login', [
@@ -34,7 +37,7 @@ class QuestionAdminTest extends TestCase
 
     public function test_admin_changes_are_saved_in_the_catalog_used_by_the_web_game(): void
     {
-        config(['quiz-admin.password' => 'test-dashboard-password']);
+        $this->artisan('quiz-admin:password')->expectsQuestion('Dashboard password', 'test-dashboard-password')->assertSuccessful();
         $this->post('/admin/login', ['username' => 'qla.dev', 'password' => 'test-dashboard-password']);
 
         $input = [
@@ -53,6 +56,28 @@ class QuestionAdminTest extends TestCase
         $this->assertTrue($question->refresh()->has_clues);
         $this->getJson('/api/questions')->assertOk()->assertJsonPath('questions.0.answer', 2)
             ->assertJsonPath('questions.0.clues.3', 'Fourth clue');
+    }
+
+    public function test_password_is_hashed_and_changing_it_revokes_the_current_dashboard_session(): void
+    {
+        $this->artisan('quiz-admin:password')->expectsQuestion('Dashboard password', 'test-dashboard-password')->assertSuccessful();
+        $hash = DB::table('quiz_admins')->where('username', 'qla.dev')->value('password');
+        $this->assertNotSame('test-dashboard-password', $hash);
+        $this->assertTrue(Hash::check('test-dashboard-password', $hash));
+        $oldHash = Hash::make('test-dashboard-password', ['rounds' => 5]);
+        DB::table('quiz_admins')->where('username', 'qla.dev')->update(['password' => $oldHash]);
+        $this->post('/admin/login', ['username' => 'qla.dev', 'password' => 'test-dashboard-password'])->assertRedirect('/admin');
+        $this->assertNotSame($oldHash, DB::table('quiz_admins')->where('username', 'qla.dev')->value('password'));
+        Auth::forgetGuards();
+        $this->get('/admin')->assertOk();
+
+        $this->artisan('quiz-admin:password')->expectsQuestion('Dashboard password', 'test-rotated-password')->assertSuccessful();
+        Auth::forgetGuards();
+        $this->get('/admin')->assertRedirect('/admin/login');
+        $this->post('/admin/login', ['username' => 'qla.dev', 'password' => 'test-dashboard-password'])->assertSessionHasErrors('username');
+        $this->post('/admin/login', ['username' => 'qla.dev', 'password' => 'test-rotated-password'])->assertRedirect('/admin');
+        $this->assertDatabaseCount('quiz_admins', 1);
+        $this->get('/admin')->assertOk();
     }
 
     public function test_web_catalog_returns_the_existing_europe_and_world_questions_once(): void
