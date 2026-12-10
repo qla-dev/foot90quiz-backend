@@ -93,6 +93,7 @@ class QuestionAdminController extends Controller
     {
         $input = $request->validate([
             'pack' => ['required', Rule::in(Question::PACKS)],
+            'difficulty' => ['required', 'integer', 'between:1,3'],
             'cat' => ['required', 'string', 'max:100'],
             'prompt' => ['required', 'string', 'max:500'],
             'options' => ['required', 'array', 'list', 'size:4'],
@@ -116,7 +117,7 @@ class QuestionAdminController extends Controller
             unset($content['imageAlt'], $content['imageCredit'], $content['imagePage'], $content['photoQuery']);
         }
         $content = array_replace($content, [
-            ...$input, 'id' => $question->id, 'answer' => (int) $input['answer'],
+            ...$input, 'id' => $question->id, 'answer' => (int) $input['answer'], 'difficulty' => (int) $input['difficulty'],
         ]);
         unset($content['clues']);
         if ($clues !== []) {

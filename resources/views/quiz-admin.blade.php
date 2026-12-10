@@ -52,6 +52,8 @@
         .login { max-width: 440px; margin-top: clamp(18px, 8vh, 100px); }
         .editor { padding: 22px; display: grid; gap: 15px; }
         .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .daily-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 12px; }
         .feedback { margin-bottom: 15px; padding: 12px 16px; background: #293a2b; border-radius: 8px; }
         .error { color: #ffd1c6; }
         @media (max-width: 720px) {
@@ -85,6 +87,36 @@
                 <button class="button primary">Sign in</button>
             </form>
         </section>
+    @elseif($screen === 'daily')
+        <section class="form-shell">
+            <div class="heading">
+                <h1>Daily Challenge</h1>
+                <a href="{{ $adminRoute('index') }}">Question bank</a>
+            </div>
+            @if(session('saved'))<p class="feedback" role="status">{{ session('saved') }}</p>@endif
+            @if($errors->any())<p class="feedback error" role="alert">{{ $errors->first() }}</p>@endif
+            <form class="panel editor" method="get" action="{{ $adminRoute('daily') }}">
+                <label>Date<input name="day" type="date" value="{{ $day }}" required></label>
+                <div class="actions">
+                    <button class="button">View schedule</button>
+                    @if($locked)<a class="button" href="{{ $adminRoute('daily', ['day' => $nextOpenDay]) }}">Next open date</a>@endif
+                </div>
+            </form>
+            <form class="panel editor" style="margin-top: 12px" method="post" action="{{ $adminRoute('daily.save') }}">
+                @csrf
+                <input type="hidden" name="day" value="{{ $day }}">
+                <h2>Difficulty order</h2>
+                <p class="muted">{{ $locked ? 'This date is locked. Choose an open date to set its order.' : 'Set the level for each question. The order locks when the round is first played or made available offline.' }}</p>
+                <div class="daily-slots">
+                    @foreach($order as $index => $level)
+                        <label>Question {{ $index + 1 }}<select name="difficulty[]" required @disabled($locked)>
+                            @foreach([1, 2, 3] as $choice)<option value="{{ $choice }}" @selected((int) old('difficulty.'.$index, $level) === $choice)>Level {{ $choice }}</option>@endforeach
+                        </select></label>
+                    @endforeach
+                </div>
+                @unless($locked)<button class="button primary">Save order</button>@endunless
+            </form>
+        </section>
     @elseif($screen === 'edit')
         @php($content = $question?->content ?? [])
         <section class="form-shell">
@@ -104,6 +136,12 @@
                     </select></label>
                     <label>Category<input name="cat" maxlength="100" value="{{ old('cat', $content['cat'] ?? '') }}" required></label>
                 </div>
+                <label>Difficulty<select name="difficulty" required>
+                    <option value="">Choose a level</option>
+                    @foreach([1 => 'Easy', 2 => 'Medium', 3 => 'Hard'] as $level => $label)
+                        <option value="{{ $level }}" @selected((string) old('difficulty', $content['difficulty'] ?? '') === (string) $level)>{{ $level }} · {{ $label }}</option>
+                    @endforeach
+                </select></label>
                 <label>Question<textarea name="prompt" rows="2" maxlength="500" required>{{ old('prompt', $content['prompt'] ?? '') }}</textarea></label>
                 <div class="pair">
                     @foreach(['A', 'B', 'C', 'D'] as $index => $letter)
@@ -123,7 +161,10 @@
         @php($selected = $filters['pack'] ?? '')
         <div class="heading">
             <div><h1>Question bank</h1><p class="muted">{{ number_format($packCounts->sum()) }} questions across {{ count($packs) }} packs</p></div>
-            <a class="button primary" href="{{ $adminRoute('create', $selected !== '' ? ['pack' => $selected] : []) }}">Add question</a>
+            <div class="actions">
+                <a class="button" href="{{ $adminRoute('daily') }}">Daily Challenge</a>
+                <a class="button primary" href="{{ $adminRoute('create', $selected !== '' ? ['pack' => $selected] : []) }}">Add question</a>
+            </div>
         </div>
         @if(session('saved'))<p class="feedback" role="status">{{ session('saved') }}</p>@endif
         <div class="layout">
@@ -150,7 +191,7 @@
                 @forelse($questions as $question)
                     @php($content = $question->content)
                     <details class="question">
-                        <summary><strong>{{ $content['prompt'] }}</strong><span class="meta">{{ $packs[$question->pack] ?? $question->pack }} · {{ $content['cat'] }} · {{ $question->id }}</span></summary>
+                        <summary><strong>{{ $content['prompt'] }}</strong><span class="meta">{{ $packs[$question->pack] ?? $question->pack }} · Level {{ $content['difficulty'] ?? 2 }} · {{ $content['cat'] }} · {{ $question->id }}</span></summary>
                         <div class="question-content">
                             <ol class="answers" type="A">
                                 @foreach($content['options'] as $index => $option)

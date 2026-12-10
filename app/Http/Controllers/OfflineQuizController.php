@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Question;
 use App\Models\QuizMatch;
 use App\Models\User;
+use App\Services\DailyQuizPlan;
 use App\Services\Foot90Pro;
 use App\Services\QuizScoring;
 use App\Services\StreakProgress;
@@ -21,29 +22,35 @@ class OfflineQuizController extends Controller
         $owner = $request->user()->id;
         $pro->authorizePack($request->user(), $pack);
         $today = StreakProgress::day();
+        $from = $today->toDateString();
         $validUntil = $today->addDays(30)->toDateString();
-        $questions = Question::where('pack', $pack)->orderBy('id')->get()->map(fn (Question $question) => $question->content);
+        $questions = Question::where('pack', $pack)->orderBy('id')->get()->pluck('content');
+        $signQuestion = fn (array $question) => [
+            'question' => $question,
+            'signature' => $this->sign(['question', $owner, $pack, $from, $validUntil, $question]),
+        ];
         $daily = [];
         if ($pack === 'europe') {
             $standard = $questions->filter(fn (array $question) => empty($question['clues']));
+            $byId = $standard->keyBy('id');
             for ($day = $today; $day->toDateString() < $validUntil; $day = $day->addDay()) {
                 $date = $day->toDateString();
-                $ids = $standard->sortBy(fn (array $question) => hash('sha256', $date.':'.$question['id']))
-                    ->take(10)->pluck('id')->all();
+                $round = DailyQuizPlan::forDay($date, $standard);
+                $ids = $round->pluck('id')->all();
                 $daily[$date] = ['ids' => $ids, 'signature' => $this->sign(['daily', $owner, $date, $ids])];
+                if ($round->contains(fn (array $question) => $byId->get($question['id']) !== $question)) {
+                    $daily[$date]['questions'] = $round->map($signQuestion)->all();
+                }
             }
         }
 
         return [
             'owner' => $owner,
             'pack' => $pack,
-            'from' => $today->toDateString(),
+            'from' => $from,
             'until' => $validUntil,
             'daily' => (object) $daily,
-            'questions' => $questions->map(fn (array $question) => [
-                'question' => $question,
-                'signature' => $this->sign(['question', $owner, $pack, $today->toDateString(), $validUntil, $question]),
-            ])->all(),
+            'questions' => $questions->map($signQuestion)->all(),
         ];
     }
 

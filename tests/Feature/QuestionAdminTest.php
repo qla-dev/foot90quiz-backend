@@ -41,20 +41,23 @@ class QuestionAdminTest extends TestCase
         $this->post('/admin/login', ['username' => 'qla.dev', 'password' => 'test-dashboard-password']);
 
         $input = [
-            'pack' => 'europe', 'cat' => 'Club history', 'prompt' => 'A test question?',
+            'pack' => 'europe', 'difficulty' => 3, 'cat' => 'Club history', 'prompt' => 'A test question?',
             'options' => ['One', 'Two', 'Three', 'Four'], 'answer' => 1, 'fact' => 'The answer is two.',
         ];
         $this->get('/admin/questions/new')->assertOk()->assertSee('Add question');
         $this->post('/admin/questions', $input)->assertRedirect('/admin?pack=europe');
         $question = Question::sole();
         $this->get("/admin/questions/{$question->id}/edit")->assertOk()->assertSee('A test question?');
-        $this->getJson('/api/questions')->assertOk()->assertJsonPath('questions.0.answer', 1);
+        $this->getJson('/api/questions')->assertOk()->assertJsonPath('questions.0.answer', 1)
+            ->assertJsonPath('questions.0.difficulty', 3);
 
         $input['answer'] = 2;
+        $input['difficulty'] = 1;
         $input['clues'] = "First clue\nSecond clue\nThird clue\nFourth clue";
         $this->put("/admin/questions/{$question->id}", $input)->assertRedirect('/admin?pack=europe');
         $this->assertTrue($question->refresh()->has_clues);
         $this->getJson('/api/questions')->assertOk()->assertJsonPath('questions.0.answer', 2)
+            ->assertJsonPath('questions.0.difficulty', 1)
             ->assertJsonPath('questions.0.clues.3', 'Fourth clue');
     }
 

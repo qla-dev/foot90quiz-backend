@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\PlayerCountry;
 use App\Services\QuizNativeIdentity;
 use App\Services\QuizOAuth;
 use Illuminate\Http\JsonResponse;
@@ -48,7 +49,7 @@ class SocialSignInController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
-    public function nativeSignIn(Request $request, QuizNativeIdentity $identity, string $provider): JsonResponse
+    public function nativeSignIn(Request $request, QuizNativeIdentity $identity, PlayerCountry $countries, string $provider): JsonResponse
     {
         abort_unless($identity->configured($provider) && $this->storageReady(), 503, 'This sign-in method is unavailable.');
         $rules = ['identityToken' => ['required', 'string', 'max:8192']];
@@ -71,8 +72,9 @@ class SocialSignInController extends Controller
             abort_unless($nonce, 410, 'Sign-in expired. Try again.');
         }
         $subjectHash = hash('sha256', $identity->subject($provider, $input['identityToken'], $nonce));
+        $country = $countries->resolve($request);
 
-        return DB::transaction(function () use ($actor, $session, $provider, $subjectHash, $appleAttempt) {
+        return DB::transaction(function () use ($actor, $session, $provider, $subjectHash, $appleAttempt, $country) {
             if ($appleAttempt !== null) {
                 abort_unless($appleAttempt->where('expires_at', '>', now())->delete(), 410, 'Sign-in expired. Try again.');
             }
@@ -80,7 +82,7 @@ class SocialSignInController extends Controller
             $validSession = $source->tokens()->whereKey($session->id)->lockForUpdate()->first();
             abort_unless($validSession && (! $validSession->expires_at || $validSession->expires_at->isFuture()), 401);
 
-            return response()->json($this->linkIdentity($source, $validSession, $provider, $subjectHash))
+            return response()->json($this->linkIdentity($source, $validSession, $provider, $subjectHash, $country))
                 ->header('Cache-Control', 'no-store');
         }, 3);
     }
@@ -154,11 +156,12 @@ class SocialSignInController extends Controller
         );
     }
 
-    public function finish(Request $request)
+    public function finish(Request $request, PlayerCountry $countries)
     {
         $input = $request->validate(['ticket' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/']]);
+        $country = $countries->resolve($request);
 
-        return DB::transaction(function () use ($input) {
+        return DB::transaction(function () use ($input, $country) {
             $attempt = DB::table('quiz_social_attempts')
                 ->where('ticket_hash', hash('sha256', $input['ticket']))
                 ->where('status', '!=', 'native')
@@ -182,7 +185,7 @@ class SocialSignInController extends Controller
             $source = User::query()->lockForUpdate()->findOrFail($attempt->user_id);
             $session = $source->tokens()->whereKey($attempt->session_id)->lockForUpdate()->first();
             abort_unless($session && (! $session->expires_at || $session->expires_at->isFuture()), 401, 'Start sign-in again.');
-            $result = $this->linkIdentity($source, $session, $attempt->provider, $attempt->subject_hash);
+            $result = $this->linkIdentity($source, $session, $attempt->provider, $attempt->subject_hash, $country);
             DB::table('quiz_social_attempts')->where('id', $attempt->id)->update([
                 'status' => 'complete',
                 'sealed_token' => Crypt::encryptString($result['token']),
@@ -194,7 +197,7 @@ class SocialSignInController extends Controller
         }, 3);
     }
 
-    private function linkIdentity(User $source, PersonalAccessToken $session, string $provider, string $subjectHash): array
+    private function linkIdentity(User $source, PersonalAccessToken $session, string $provider, string $subjectHash, ?string $country): array
     {
         $identities = DB::table('quiz_social_identities');
         $alreadyLinked = (clone $identities)->where('user_id', $source->id)->exists();
@@ -223,6 +226,10 @@ class SocialSignInController extends Controller
             $session->delete();
         }
 
+        if ($country !== null && $user->country_code !== $country) {
+            $user->country_code = $country;
+            $user->save();
+        }
         $token = $user->createToken('quiz account')->plainTextToken;
 
         return ['token' => $token, 'switchedAccount' => $switched];

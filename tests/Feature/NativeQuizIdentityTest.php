@@ -46,9 +46,15 @@ class NativeQuizIdentityTest extends TestCase
     {
         $key = $this->providerKey('https://www.googleapis.com/oauth2/v3/certs');
         config([
+            'services.quiz_country_url' => 'https://country.example',
             'services.quiz_native_oauth.google_web' => 'foot90-web',
             'services.quiz_native_oauth.google_ios' => 'foot90-ios',
         ]);
+        Http::fake([
+            'https://country.example/8.8.8.8' => Http::response(['country' => 'BA']),
+            'https://country.example/1.1.1.1' => Http::response(['country' => 'IT']),
+        ]);
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8']);
         $claims = ['iss' => 'https://accounts.google.com', 'aud' => 'foot90-ios'];
         $first = User::factory()->create();
         $guest = $first->createToken('guest')->plainTextToken;
@@ -58,14 +64,17 @@ class NativeQuizIdentityTest extends TestCase
         ])->assertUnprocessable();
         $this->postJson('/api/auth/native/google', ['identityToken' => $this->token($key, $claims)])
             ->assertOk()->assertJsonPath('switchedAccount', false);
+        $this->assertSame('BA', $first->refresh()->country_code);
 
         $this->app['auth']->forgetGuards();
+        $this->withServerVariables(['REMOTE_ADDR' => '1.1.1.1']);
         $second = User::factory()->create()->createToken('guest')->plainTextToken;
         $token = $this->withToken($second)->postJson('/api/auth/native/google', [
             'identityToken' => $this->token($key, [...$claims, 'aud' => 'foot90-web']),
         ])->assertOk()->assertJsonPath('switchedAccount', true)->json('token');
         $this->app['auth']->forgetGuards();
-        $this->withToken($token)->getJson('/api/profile')->assertOk()->assertJsonPath('id', $first->id);
+        $this->withToken($token)->getJson('/api/profile')->assertOk()->assertJsonPath('id', $first->id)
+            ->assertJsonPath('countryCode', 'IT');
     }
 
     private function providerKey(string $url): OpenSSLAsymmetricKey

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\QuizQuestionSelection;
 use App\Services\QuizScoring;
 use Illuminate\Database\Eloquent\Model;
 
@@ -67,6 +68,7 @@ class QuizMatch extends Model
                 'prompt' => $question['prompt'],
                 'options' => $question['options'],
                 'category' => $question['cat'],
+                'difficulty' => QuizQuestionSelection::difficulty($question),
                 'image' => $question['image'] ?? null,
                 'clues' => $answer === null ? array_slice($clues, 0, $this->extra_clues + 1) : $clues,
                 'clueCount' => count($clues),

@@ -62,6 +62,8 @@ packs from `/api/questions`.
 
 ## API smoke checks
 
+Country standings use the client IP Laravel sees at sign-in and save its two-letter country code. Existing players without a country can acquire one on their next authenticated request. The default lookup service is Country.is. Set `QUIZ_COUNTRY_URL` to an IP-to-country endpoint with the same response format to use a different provider.
+
 Start Laravel locally with `php artisan serve` to exercise the API using the
 configured MariaDB connection. Set `EXPO_PUBLIC_API_URL` in the native dev
 environment to the API base URL. A device using the public endpoint needs a

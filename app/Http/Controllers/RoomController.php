@@ -7,6 +7,7 @@ use App\Models\QuizMatch;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\Foot90Pro;
+use App\Services\QuizQuestionSelection;
 use App\Services\QuizScoring;
 use App\Services\RoomRealtime;
 use App\Services\StreakProgress;
@@ -26,6 +27,7 @@ class RoomController extends Controller
             'name' => ['required', 'string', 'max:18'],
             'pack' => ['required', Rule::in(Question::PACKS)],
             'seconds' => ['required', 'integer', Rule::in(QuizMatch::ANSWER_TIMES)],
+            'difficulty' => ['sometimes', 'required', Rule::in(array_keys(QuizQuestionSelection::PRESETS))],
         ]);
 
         if ($input['pack'] !== 'europe') {
@@ -43,8 +45,8 @@ class RoomController extends Controller
             if ($existing) {
                 return $existing->snapshot($host->id);
             }
-            $questions = Question::where('pack', $input['pack'])->where('has_clues', false)
-                ->inRandomOrder()->limit(10)->get()->pluck('content')->all();
+            $questions = QuizQuestionSelection::round(QuizQuestionSelection::pool($input['pack']), 10,
+                $input['difficulty'] ?? QuizQuestionSelection::DEFAULT_PRESET)->all();
             abort_if(count($questions) < 10, 503, 'There are too few questions in this pack.');
 
             do {

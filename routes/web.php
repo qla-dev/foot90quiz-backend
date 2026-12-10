@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DailyQuizPlanController;
 use App\Http\Controllers\QuestionAdminController;
 use App\Http\Middleware\RequireQuizAdmin;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,8 @@ foreach (['admin' => 'quiz-admin.', 'backend/admin' => 'backend.quiz-admin.'] as
 
         Route::middleware(RequireQuizAdmin::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/daily', [DailyQuizPlanController::class, 'show'])->name('daily');
+            Route::post('/daily', [DailyQuizPlanController::class, 'save'])->name('daily.save');
             Route::post('/logout', 'logout')->name('logout');
             Route::get('/questions/new', 'edit')->name('create');
             Route::post('/questions', 'save')->name('store');

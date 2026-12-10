@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\QuizMatch;
 use App\Models\User;
+use App\Services\PlayerCountry;
 use App\Services\QuizScoring;
 use App\Services\StreakProgress;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,14 +16,17 @@ use Illuminate\Support\Str;
 
 class PlayerController extends Controller
 {
-    public function guest(): JsonResponse
+    public function guest(Request $request, PlayerCountry $countries): JsonResponse
     {
-        $token = DB::transaction(function () {
-            $user = User::create([
+        $country = $countries->resolve($request);
+        $token = DB::transaction(function () use ($country) {
+            $user = new User([
                 'name' => 'Player',
                 'email' => Str::uuid().'@guest.invalid',
                 'password' => Str::random(48),
             ]);
+            $user->country_code = $country;
+            $user->save();
 
             return $user->createToken('quiz guest')->plainTextToken;
         });
@@ -30,7 +34,7 @@ class PlayerController extends Controller
         return response()->json(['token' => $token], 201);
     }
 
-    public function show(Request $request): array
+    public function show(Request $request, PlayerCountry $countries): array
     {
         $user = $request->user();
         $completed = QuizMatch::where('user_id', $user->id)->whereNotNull('finished_at');
@@ -63,6 +67,7 @@ class PlayerController extends Controller
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'countryCode' => $countries->forPlayer($request),
             'worldTokens' => $user->world_tokens,
             'played' => (int) $stats->played,
             'accuracy' => $stats->total ? (int) round($stats->correct * 100 / $stats->total) : null,
@@ -103,19 +108,33 @@ class PlayerController extends Controller
         return $correct;
     }
 
-    public function update(Request $request): array
+    public function update(Request $request, PlayerCountry $countries): array
     {
         $request->user()->update($request->validate(['name' => ['required', 'string', 'max:18']]));
 
-        return $this->show($request);
+        return $this->show($request, $countries);
     }
 
     public function leaderboard(): array
+    {
+        return $this->rankings();
+    }
+
+    public function countryLeaderboard(Request $request, PlayerCountry $countries): JsonResponse
+    {
+        $country = $countries->forPlayer($request);
+
+        return response()->json(['countryCode' => $country, 'leaders' => $country ? $this->rankings($country) : []])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function rankings(?string $country = null): array
     {
         return DB::query()->fromSub(QuizScoring::totals(), 'totals')
             ->join('users', 'users.id', '=', 'totals.user_id')
             ->select('users.id', 'users.name', 'totals.score')
             ->where('totals.score', '>', 0)
+            ->when($country, fn ($query) => $query->where('users.country_code', $country))
             ->orderByDesc('score')
             ->orderBy('users.id')
             ->limit(50)

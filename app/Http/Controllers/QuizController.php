@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Question;
 use App\Models\QuizMatch;
 use App\Models\User;
+use App\Services\DailyQuizPlan;
 use App\Services\Foot90Pro;
+use App\Services\QuizQuestionSelection;
 use App\Services\QuizScoring;
 use App\Services\StreakProgress;
 use Carbon\CarbonImmutable;
@@ -25,19 +27,21 @@ class QuizController extends Controller
         $input = $request->validate([
             'pack' => ['required', Rule::in(Question::PACKS)],
             'count' => ['required', 'integer', 'between:6,20'],
+            'difficulty' => ['sometimes', 'required', Rule::in(array_keys(QuizQuestionSelection::PRESETS))],
         ]);
         $pro->authorizePack($request->user(), $input['pack']);
-        $questions = Question::where('pack', $input['pack'])->where('has_clues', false)
-            ->inRandomOrder()->limit((int) $input['count'])->get();
+        $questions = QuizQuestionSelection::round(QuizQuestionSelection::pool($input['pack']), (int) $input['count'],
+            $input['difficulty'] ?? QuizQuestionSelection::DEFAULT_PRESET);
 
         abort_if($questions->count() < (int) $input['count'], 503, 'There are too few questions in this pack.');
 
-        return $questions->map(fn (Question $question) => [
-            'id' => $question->id,
-            'prompt' => $question->content['prompt'],
-            'options' => $question->content['options'],
-            'correctIndex' => $question->content['answer'],
-            'fact' => $question->content['fact'],
+        return $questions->map(fn (array $question) => [
+            'id' => $question['id'],
+            'prompt' => $question['prompt'],
+            'options' => $question['options'],
+            'correctIndex' => $question['answer'],
+            'fact' => $question['fact'],
+            'difficulty' => QuizQuestionSelection::difficulty($question),
         ])->all();
     }
 
@@ -49,6 +53,7 @@ class QuizController extends Controller
             'pack' => ['required', Rule::in(Question::PACKS)],
             'count' => ['required', 'integer', Rule::in([10, 15, 20])],
             'seconds' => ['sometimes', 'required', 'integer', 'prohibited_if:mode,daily', Rule::in(QuizMatch::ANSWER_TIMES)],
+            'difficulty' => ['exclude_if:mode,daily', 'sometimes', 'required', Rule::in(array_keys(QuizQuestionSelection::PRESETS))],
         ]);
         $mode = $input['mode'];
         $date = $mode === 'daily' ? self::today()->toDateString() : null;
@@ -77,10 +82,10 @@ class QuizController extends Controller
                 return $existing->snapshot();
             }
 
-            $pool = Question::where('pack', $pack)->where('has_clues', $mode === 'whoami');
+            $pool = QuizQuestionSelection::pool($pack, $mode === 'whoami');
             $questions = $date === null
-                ? $pool->inRandomOrder()->limit($count)->get()
-                : $pool->get()->sortBy(fn (Question $question) => hash('sha256', $date.':'.$question->id))->take($count);
+                ? QuizQuestionSelection::round($pool, $count, $input['difficulty'] ?? QuizQuestionSelection::DEFAULT_PRESET)
+                : DailyQuizPlan::forDay($date, $pool);
             abort_if($questions->count() < $count, 503, 'There are too few questions in this pack.');
 
             return QuizMatch::create([
@@ -89,7 +94,7 @@ class QuizController extends Controller
                 'mode' => $mode,
                 'pack' => $pack,
                 'daily_date' => $date,
-                'questions' => $questions->pluck('content')->values()->all(),
+                'questions' => $questions->values()->all(),
                 'answers' => [],
                 'position' => 0,
                 'extra_clues' => 0,

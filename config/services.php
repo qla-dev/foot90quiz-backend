@@ -41,6 +41,8 @@ return [
         ],
     ],
 
+    'quiz_country_url' => env('QUIZ_COUNTRY_URL', 'https://api.country.is'),
+
     'quiz_oauth' => [
         'google' => [
             'client_id' => env('QUIZ_GOOGLE_CLIENT_ID'),
