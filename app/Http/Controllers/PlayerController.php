@@ -6,6 +6,7 @@ use App\Models\QuizMatch;
 use App\Models\User;
 use App\Services\QuizScoring;
 use App\Services\StreakProgress;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,10 @@ class PlayerController extends Controller
         $user = $request->user();
         $completed = QuizMatch::where('user_id', $user->id)->whereNotNull('finished_at');
         $stats = (clone $completed)->selectRaw(
-            'COUNT(*) AS played, SUM(correct) AS correct, SUM(question_count) AS total, MAX(CASE WHEN question_count = 10 THEN correct ELSE 0 END) AS best'
+            "COUNT(*) AS played, SUM(correct) AS correct, SUM(question_count) AS total,
+             MAX(CASE WHEN question_count = 10 THEN correct ELSE 0 END) AS best,
+             SUM(CASE WHEN pack = 'world' THEN correct ELSE 0 END) AS world_correct,
+             MAX(CASE WHEN mode = 'rush' AND question_count = 5 THEN correct ELSE 0 END) AS best_rush"
         )->first();
         $streak = app(StreakProgress::class)->forPlayer($user->id);
         $points = (int) (QuizScoring::totals($user->id)->first()?->score ?? 0);
@@ -45,7 +49,7 @@ class PlayerController extends Controller
             $activity[] = ['date' => $date, 'points' => $streak['xpByDay'][$date] ?? 0];
         }
         unset($streak['xpByDay']);
-        $recentMatches = (clone $completed)->latest('finished_at')->orderByDesc('id')->limit(4)
+        $recentMatches = (clone $completed)->latest('finished_at')->orderByDesc('id')->limit(10)
             ->get(['id', 'mode', 'correct', 'question_count', 'xp', 'finished_at'])
             ->map(fn (QuizMatch $match) => [
                 'id' => $match->id,
@@ -55,6 +59,7 @@ class PlayerController extends Controller
                 'points' => $match->earnedXp(),
                 'finishedAt' => $match->finished_at->toISOString(),
             ])->all();
+
         return [
             'id' => $user->id,
             'name' => $user->name,
@@ -67,10 +72,35 @@ class PlayerController extends Controller
             'streakProgress' => $streak,
             'activity' => $activity,
             'recentMatches' => $recentMatches,
+            'achievementProgress' => [
+                'correct' => (int) $stats->correct,
+                'worldCorrect' => (int) $stats->world_correct,
+                'bestRush' => (int) $stats->best_rush,
+                'playerKnowledgeCorrect' => $this->playerKnowledgeProgress($completed),
+            ],
             'signInMethods' => Schema::hasTable('quiz_social_identities')
                 ? DB::table('quiz_social_identities')->where('user_id', $user->id)->orderBy('provider')->pluck('provider')->all()
                 : [],
         ];
+    }
+
+    private function playerKnowledgeProgress(Builder $completed): int
+    {
+        $correct = 0;
+        $matches = (clone $completed)->where('correct', '>', 0)->select(['id', 'questions', 'answers'])->lazyById(100);
+        foreach ($matches as $match) {
+            $answers = $match->answers ?? [];
+            foreach ($match->questions ?? [] as $index => $question) {
+                if (($question['cat'] ?? null) === 'Player knowledge'
+                    && isset($question['answer'], $answers[$index]['choice'])
+                    && $answers[$index]['choice'] === $question['answer']
+                    && ++$correct === 5) {
+                    return $correct;
+                }
+            }
+        }
+
+        return $correct;
     }
 
     public function update(Request $request): array

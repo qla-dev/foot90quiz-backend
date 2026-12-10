@@ -50,4 +50,4 @@ The repo ships with a default SQLite `.env.example`. The real `.env` on this mac
 - **Content admin** (Filament or Blade): question packs, categories, questions, daily challenges.
 - **Public API**: serve packs/questions to the native app; submit scores; leaderboards.
 - **Live multiplayer**: rooms + realtime events over **Laravel Reverb / Pusher**, modelled on the existing misery-index / GTA-phone setup.
-- **Seeder**: import the web app's `question-packs.js` (in the sibling `webapp/` repo) into the DB.
+- **Seeder**: use Laravel's `questions.json` and `league-questions.json` to seed the catalogue.

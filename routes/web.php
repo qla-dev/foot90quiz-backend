@@ -1,7 +1,25 @@
 <?php
 
+use App\Http\Controllers\QuestionAdminController;
+use App\Http\Middleware\RequireQuizAdmin;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
 });
+
+foreach (['admin' => 'quiz-admin.', 'backend/admin' => 'backend.quiz-admin.'] as $path => $name) {
+    Route::prefix($path)->name($name)->controller(QuestionAdminController::class)->group(function () {
+        Route::get('/login', 'loginForm')->name('login');
+        Route::post('/login', 'login')->middleware('throttle:8,1');
+
+        Route::middleware(RequireQuizAdmin::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/logout', 'logout')->name('logout');
+            Route::get('/questions/new', 'edit')->name('create');
+            Route::post('/questions', 'save')->name('store');
+            Route::get('/questions/{question}/edit', 'edit')->name('edit');
+            Route::put('/questions/{question}', 'save')->name('update');
+        });
+    });
+}

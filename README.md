@@ -54,9 +54,10 @@ Run `php artisan db:seed --class=LeagueQuestionSeeder --force` to install just t
 six competition packs on the configured production connection. This upserts the
 separate league catalogue and leaves the European and World questions intact.
 
-To regenerate the seed from the sibling `webapp` checkout, run
-`node scripts/import-questions.cjs` from `backend`. The generated catalogue is
-included here so the server can seed without the web checkout.
+Laravel owns the question catalogue. Open `/admin` to browse and edit all eight
+packs. The username is `qla.dev`; set `FOOT90_ADMIN_PASSWORD` in the runtime
+environment and rebuild the Laravel config cache if it is enabled. The web
+edition reads its European and World packs from `/api/questions`.
 
 ## API smoke checks
 

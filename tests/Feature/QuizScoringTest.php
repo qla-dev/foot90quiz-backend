@@ -14,6 +14,38 @@ class QuizScoringTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_profile_uses_finished_matches_for_achievements_and_returns_the_latest_ten_results(): void
+    {
+        $player = User::factory()->create();
+        $base = [
+            'user_id' => $player->id, 'mode' => 'solo', 'pack' => 'europe',
+            'questions' => [['cat' => 'Player knowledge', 'answer' => 0]],
+            'answers' => [['choice' => 0]], 'correct' => 1, 'question_count' => 10, 'deadline' => now(),
+        ];
+        $matches = [];
+        for ($index = 0; $index < 11; $index++) {
+            $matches[] = QuizMatch::create($base + [
+                'id' => Str::uuid()->toString(), 'finished_at' => now()->subDays(11 - $index),
+            ]);
+        }
+        $rush = QuizMatch::create(array_replace($base, [
+            'id' => Str::uuid()->toString(), 'mode' => 'rush', 'pack' => 'world',
+            'correct' => 5, 'question_count' => 5, 'finished_at' => now(),
+        ]));
+        QuizMatch::create(array_replace($base, [
+            'id' => Str::uuid()->toString(), 'pack' => 'world', 'correct' => 9,
+        ]));
+
+        Sanctum::actingAs($player);
+
+        $this->getJson('/api/profile')->assertOk()->assertJsonCount(10, 'recentMatches')
+            ->assertJsonPath('recentMatches.0.id', $rush->id)
+            ->assertJsonPath('recentMatches.9.id', $matches[2]->id)
+            ->assertJsonPath('achievementProgress', [
+                'correct' => 16, 'worldCorrect' => 5, 'bestRush' => 5, 'playerKnowledgeCorrect' => 5,
+            ]);
+    }
+
     public function test_a_live_win_is_credited_once_and_uses_the_same_xp_as_the_profile_and_leaderboard(): void
     {
         $this->freezeTime();

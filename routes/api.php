@@ -5,11 +5,16 @@ use App\Http\Controllers\OfflineQuizController;
 use App\Http\Controllers\QuizController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SocialSignInController;
+use App\Models\Question;
 use App\Services\Foot90Pro;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => ['status' => 'ok']);
+Route::get('/questions', fn () => [
+    'questions' => Question::query()->whereIn('pack', ['europe', 'world'])
+        ->orderBy('id')->get(['content'])->pluck('content'),
+])->middleware('throttle:60,1');
 Route::post('/guest', [PlayerController::class, 'guest'])->middleware('throttle:20,1');
 Route::get('/leaderboard', [PlayerController::class, 'leaderboard'])->middleware('throttle:60,1');
 Route::get('/auth/providers', [SocialSignInController::class, 'providers'])->middleware('throttle:60,1');

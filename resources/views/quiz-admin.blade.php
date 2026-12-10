@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Question bank · Foot90Quiz</title>
+    <style>
+        :root { color-scheme: dark; --page: #091311; --panel: #12201c; --line: #2b3d35; --text: #f1f5ee; --muted: #a8b9ae; --accent: #c7ff64; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+        a { color: var(--accent); }
+        h1, h2, p { margin: 0; }
+        h1 { font-size: clamp(2rem, 6vw, 3.15rem); letter-spacing: -.055em; line-height: 1.05; }
+        h2 { font-size: 1.2rem; }
+        button, input, select, textarea { font: inherit; }
+        :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+        .top, main { width: min(1200px, calc(100% - 32px)); margin-inline: auto; }
+        header { border-bottom: 1px solid var(--line); }
+        .top { display: flex; align-items: center; justify-content: space-between; min-height: 66px; gap: 12px; }
+        .brand { color: var(--text); font-weight: 800; text-decoration: none; letter-spacing: -.04em; }
+        .brand span { color: var(--accent); }
+        main { padding-block: 36px 70px; }
+        .heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 26px; }
+        .heading p { margin-top: 9px; }
+        .muted, .meta { color: var(--muted); }
+        .layout { display: grid; grid-template-columns: minmax(190px, 230px) minmax(0, 1fr); gap: 20px; align-items: start; }
+        .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+        .packs { padding: 12px; }
+        .packs h2 { padding: 8px 10px 12px; }
+        .pack { display: flex; justify-content: space-between; gap: 8px; padding: 10px; margin-bottom: 3px; border-radius: 8px; color: var(--text); text-decoration: none; }
+        .pack:hover, .pack[aria-current="page"] { background: #25382d; }
+        .pack[aria-current="page"] { color: var(--accent); }
+        .pack small { font-variant-numeric: tabular-nums; }
+        .content { min-width: 0; }
+        .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(125px, 180px) auto; gap: 10px; align-items: end; padding: 16px; }
+        label { display: grid; gap: 6px; color: var(--muted); font-weight: 600; font-size: .9rem; }
+        input, select, textarea { width: 100%; color: var(--text); background: var(--page); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+        textarea { resize: vertical; }
+        .button { display: inline-flex; justify-content: center; align-items: center; min-height: 43px; padding: 8px 15px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--panel); text-decoration: none; font-weight: 700; cursor: pointer; }
+        .primary { background: var(--accent); color: #14220b; border-color: var(--accent); }
+        .results { border-top: 1px solid var(--line); padding: 10px 16px; font-size: .9rem; }
+        .question { border-top: 1px solid var(--line); }
+        .question summary { padding: 14px 16px; cursor: pointer; }
+        .question summary:hover { background: #172a22; }
+        .meta { display: block; padding-left: 17px; margin-top: 4px; font-size: .83rem; overflow-wrap: anywhere; }
+        .question-content { padding: 0 16px 16px 33px; }
+        .answers { padding-left: 23px; margin: 0 0 12px; }
+        .correct { color: var(--accent); font-weight: 700; }
+        .question-content p { margin-bottom: 9px; }
+        .pages { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px; border-top: 1px solid var(--line); }
+        .form-shell { width: min(700px, 100%); margin-inline: auto; }
+        .login { max-width: 440px; margin-top: clamp(18px, 8vh, 100px); }
+        .editor { padding: 22px; display: grid; gap: 15px; }
+        .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .feedback { margin-bottom: 15px; padding: 12px 16px; background: #293a2b; border-radius: 8px; }
+        .error { color: #ffd1c6; }
+        @media (max-width: 720px) {
+            .layout { grid-template-columns: 1fr; }
+            .packs { display: flex; flex-wrap: wrap; gap: 4px; }
+            .packs h2 { width: 100%; }
+            .pack { background: var(--page); }
+        }
+        @media (max-width: 470px) { .filters, .pair { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+@php($adminRoute = fn ($page, $params = []) => route(\App\Http\Middleware\RequireQuizAdmin::routeName($page), $params))
+<header>
+    <div class="top">
+        <a class="brand" href="{{ $adminRoute('index') }}">Foot<span>90</span>Quiz</a>
+        @unless($screen === 'login')
+            <form method="post" action="{{ $adminRoute('logout') }}">@csrf<button class="button">Sign out</button></form>
+        @endunless
+    </div>
+</header>
+<main>
+    @if($screen === 'login')
+        <section class="form-shell login">
+            <div class="heading"><h1>Dashboard sign in</h1></div>
+            <form class="panel editor" method="post" action="{{ $adminRoute('login') }}">
+                @csrf
+                @if($errors->any())<p class="error" role="alert">{{ $errors->first() }}</p>@endif
+                <label>Username<input name="username" value="{{ old('username') }}" autocomplete="username" autocapitalize="none" required></label>
+                <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+                <button class="button primary">Sign in</button>
+            </form>
+        </section>
+    @elseif($screen === 'edit')
+        @php($content = $question?->content ?? [])
+        <section class="form-shell">
+            <div class="heading">
+                <h1>{{ $question?->exists ? 'Edit question' : 'Add question' }}</h1>
+                <a href="{{ $adminRoute('index') }}">Question bank</a>
+            </div>
+            <form class="panel editor" method="post" action="{{ $question?->exists ? $adminRoute('update', $question) : $adminRoute('store') }}">
+                @csrf
+                @if($question?->exists) @method('PUT') @endif
+                @if($errors->any())
+                    <ul class="error" role="alert">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+                @endif
+                <div class="pair">
+                    <label>Pack<select name="pack" required>
+                        @foreach($packs as $id => $name)<option value="{{ $id }}" @selected(old('pack', $content['pack'] ?? request('pack')) === $id)>{{ $name }}</option>@endforeach
+                    </select></label>
+                    <label>Category<input name="cat" maxlength="100" value="{{ old('cat', $content['cat'] ?? '') }}" required></label>
+                </div>
+                <label>Question<textarea name="prompt" rows="2" maxlength="500" required>{{ old('prompt', $content['prompt'] ?? '') }}</textarea></label>
+                <div class="pair">
+                    @foreach(['A', 'B', 'C', 'D'] as $index => $letter)
+                        <label>Answer {{ $letter }}<input name="options[]" maxlength="200" value="{{ old('options.'.$index, $content['options'][$index] ?? '') }}" required></label>
+                    @endforeach
+                </div>
+                <label>Correct answer<select name="answer" required>
+                    @foreach(['A', 'B', 'C', 'D'] as $index => $letter)<option value="{{ $index }}" @selected((string) old('answer', $content['answer'] ?? 0) === (string) $index)>{{ $letter }}</option>@endforeach
+                </select></label>
+                <label>Explanation<textarea name="fact" rows="3" maxlength="1500" required>{{ old('fact', $content['fact'] ?? '') }}</textarea></label>
+                <label>Image URL<input name="image" type="url" value="{{ old('image', $content['image'] ?? '') }}"></label>
+                <label>Who Am I? clues <span>One per line. Enter at least four or leave blank.</span><textarea name="clues" rows="4" maxlength="2000">{{ old('clues', implode("\n", $content['clues'] ?? [])) }}</textarea></label>
+                <button class="button primary">Save question</button>
+            </form>
+        </section>
+    @else
+        @php($selected = $filters['pack'] ?? '')
+        <div class="heading">
+            <div><h1>Question bank</h1><p class="muted">{{ number_format($packCounts->sum()) }} questions across {{ count($packs) }} packs</p></div>
+            <a class="button primary" href="{{ $adminRoute('create', $selected !== '' ? ['pack' => $selected] : []) }}">Add question</a>
+        </div>
+        @if(session('saved'))<p class="feedback" role="status">{{ session('saved') }}</p>@endif
+        <div class="layout">
+            <nav class="panel packs" aria-label="Question packs">
+                <h2>Packs</h2>
+                @foreach(['' => 'All packs'] + $packs as $id => $name)
+                    <a class="pack" href="{{ $adminRoute('index', array_filter(['pack' => $id, 'q' => $filters['q'] ?? '', 'kind' => $filters['kind'] ?? ''], fn ($value) => $value !== '')) }}" @if($selected === $id) aria-current="page" @endif>
+                        <span>{{ $name }}</span><small>{{ number_format($id === '' ? $packCounts->sum() : $packCounts->get($id, 0)) }}</small>
+                    </a>
+                @endforeach
+            </nav>
+            <section class="panel content" aria-label="Questions">
+                <form class="filters" action="{{ $adminRoute('index') }}">
+                    @if($selected !== '')<input type="hidden" name="pack" value="{{ $selected }}">@endif
+                    <label>Search questions<input name="q" type="search" maxlength="120" placeholder="Question, answer, category or ID" value="{{ $filters['q'] ?? '' }}"></label>
+                    <label>Question type<select name="kind">
+                        <option value="">All types</option>
+                        <option value="standard" @selected(($filters['kind'] ?? '') === 'standard')>Standard</option>
+                        <option value="clues" @selected(($filters['kind'] ?? '') === 'clues')>Who Am I?</option>
+                    </select></label>
+                    <button class="button">Filter</button>
+                </form>
+                <p class="results muted">{{ $packs[$selected] ?? 'All packs' }} · {{ number_format($questions->total()) }} results</p>
+                @forelse($questions as $question)
+                    @php($content = $question->content)
+                    <details class="question">
+                        <summary><strong>{{ $content['prompt'] }}</strong><span class="meta">{{ $packs[$question->pack] ?? $question->pack }} · {{ $content['cat'] }} · {{ $question->id }}</span></summary>
+                        <div class="question-content">
+                            <ol class="answers" type="A">
+                                @foreach($content['options'] as $index => $option)
+                                    <li @class(['correct' => $index === (int) $content['answer']])>{{ $option }} @if($index === (int) $content['answer']) <small>(correct)</small> @endif</li>
+                                @endforeach
+                            </ol>
+                            <p>{{ $content['fact'] }}</p>
+                            @if(!empty($content['clues']))<ol>@foreach($content['clues'] as $clue)<li>{{ $clue }}</li>@endforeach</ol>@endif
+                            <a href="{{ $adminRoute('edit', $question) }}">Edit question</a>
+                        </div>
+                    </details>
+                @empty
+                    <p class="results">No questions found. <a href="{{ $adminRoute('index', $selected !== '' ? ['pack' => $selected] : []) }}">Clear filters</a></p>
+                @endforelse
+                @if($questions->hasPages())
+                    <nav class="pages" aria-label="Results pages">
+                        @if($questions->previousPageUrl())<a class="button" href="{{ $questions->previousPageUrl() }}">Previous</a>@endif
+                        <span class="muted">Page {{ $questions->currentPage() }} of {{ $questions->lastPage() }}</span>
+                        @if($questions->nextPageUrl())<a class="button" href="{{ $questions->nextPageUrl() }}">Next</a>@endif
+                    </nav>
+                @endif
+            </section>
+        </div>
+    @endif
+</main>
+</body>
+</html>
