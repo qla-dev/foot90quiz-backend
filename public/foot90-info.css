@@ -1,0 +1,38 @@
+:root {
+  color-scheme: dark;
+  background: #0a1510;
+  color: #f3f6ea;
+  font: 1rem / 1.65 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  width: min(44rem, calc(100% - 2.5rem));
+  margin: 0 auto;
+  padding: 3rem 0;
+}
+
+h1 {
+  margin-bottom: 0.5rem;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.12;
+}
+
+h2 {
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+}
+
+p {
+  margin-top: 0;
+  color: #c7d5c8;
+}
+
+a {
+  color: #c6fe52;
+  text-underline-offset: 0.2em;
+}
