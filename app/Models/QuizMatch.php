@@ -57,6 +57,7 @@ class QuizMatch extends Model
         return [
             'id' => $this->id,
             'mode' => $this->mode,
+            'dailyDate' => $this->daily_date,
             'position' => $this->position,
             'count' => $this->question_count,
             'points' => $this->earnedXp(),

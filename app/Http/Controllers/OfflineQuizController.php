@@ -31,11 +31,12 @@ class OfflineQuizController extends Controller
         ];
         $daily = [];
         if ($pack === 'europe') {
-            $standard = $questions->filter(fn (array $question) => empty($question['clues']));
-            $byId = $standard->keyBy('id');
-            for ($day = $today; $day->toDateString() < $validUntil; $day = $day->addDay()) {
-                $date = $day->toDateString();
-                $round = DailyQuizPlan::forDay($date, $standard);
+            $byId = $questions->keyBy('id');
+            $plans = DB::table('daily_quiz_plans')->whereNotNull('questions')
+                ->where('day', '>=', $from)->where('day', '<', $validUntil)->orderBy('day')->get();
+            foreach ($plans as $plan) {
+                $date = $plan->day;
+                $round = DailyQuizPlan::questions($plan);
                 $ids = $round->pluck('id')->all();
                 $daily[$date] = ['ids' => $ids, 'signature' => $this->sign(['daily', $owner, $date, $ids])];
                 if ($round->contains(fn (array $question) => $byId->get($question['id']) !== $question)) {
@@ -50,6 +51,7 @@ class OfflineQuizController extends Controller
             'from' => $from,
             'until' => $validUntil,
             'daily' => (object) $daily,
+            'dailyCurated' => true,
             'questions' => $questions->map($signQuestion)->all(),
         ];
     }
@@ -114,6 +116,10 @@ class OfflineQuizController extends Controller
             if ($mode === 'daily') {
                 abort_unless(hash_equals($this->sign(['daily', $owner, $day, array_keys($questions)]),
                     $input['dailySignature']), 422, 'The daily questions do not match the catalog.');
+                if ($day >= DailyQuizPlan::CURATED_FROM) {
+                    $round = DailyQuizPlan::forDay($day);
+                    abort_unless($round?->all() === array_values($questions), 422, 'This Daily Challenge has changed. Refresh your offline download.');
+                }
             }
 
             $finished = CarbonImmutable::parse($day, StreakProgress::TIMEZONE)->endOfDay()->min(now())->utc();

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\RequireQuizAdmin;
 use App\Models\QuizMatch;
 use App\Services\DailyQuizPlan;
+use App\Services\QuizQuestionSelection;
 use App\Services\StreakProgress;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -25,13 +26,18 @@ class DailyQuizPlanController extends Controller
             $next = $next->addDay();
         }
         $plan = DB::table('daily_quiz_plans')->where('day', $day)->first();
+        $round = $plan?->questions === null ? DailyQuizPlan::forDay($day) : DailyQuizPlan::questions($plan);
+        $locked = $day < $today->toDateString() || $round !== null || QuizMatch::where('daily_date', $day)->exists();
 
         return view('quiz-admin', [
             'screen' => 'daily',
             'day' => $day,
             'nextOpenDay' => $next->toDateString(),
-            'order' => DailyQuizPlan::order($plan),
-            'locked' => $day < $today->toDateString() || $plan?->questions !== null || QuizMatch::where('daily_date', $day)->exists(),
+            'round' => $round,
+            'levels' => DailyQuizPlan::LEVELS,
+            'candidates' => $locked ? collect() : QuizQuestionSelection::pool('europe')->sortBy('prompt')
+                ->groupBy(QuizQuestionSelection::difficulty(...)),
+            'locked' => $locked,
         ]);
     }
 
@@ -40,11 +46,11 @@ class DailyQuizPlanController extends Controller
         $today = StreakProgress::day()->toDateString();
         $input = $request->validate([
             'day' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$today],
-            'difficulty' => ['required', 'array', 'list', 'size:10'],
-            'difficulty.*' => ['required', 'integer', 'between:1,3'],
+            'questions' => ['required', 'array', 'list', 'size:10'],
+            'questions.*' => ['required', 'string', 'max:80', 'distinct'],
         ]);
-        DailyQuizPlan::schedule($input['day'], array_map('intval', $input['difficulty']));
+        DailyQuizPlan::publish($input['day'], $input['questions']);
 
-        return redirect()->route(RequireQuizAdmin::routeName('daily'), ['day' => $input['day']])->with('saved', 'Daily Challenge order saved.');
+        return redirect()->route(RequireQuizAdmin::routeName('daily'), ['day' => $input['day']])->with('saved', 'Daily Challenge published.');
     }
 }

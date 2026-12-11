@@ -60,6 +60,13 @@ admin or change their password. The command prompts for the password and stores
 its hash in the `quiz_admins` table. The web edition reads its European and World
 packs from `/api/questions`.
 
+Use `/admin/daily` to publish 2 easy, 2 medium and 6 hard questions for a
+Sarajevo calendar date. Online matches and offline downloads use the published
+snapshot. Players can refresh their offline download after new dates are
+published. After refreshing the question catalogue, run
+`php artisan db:seed --class=DailyQuizPlanSeeder --force` to publish the prepared
+December 12–14 rounds.
+
 ## API smoke checks
 
 Country standings use the client IP Laravel sees at sign-in and save its two-letter country code. Existing players without a country can acquire one on their next authenticated request. The default lookup service is Country.is. Set `QUIZ_COUNTRY_URL` to an IP-to-country endpoint with the same response format to use a different provider.

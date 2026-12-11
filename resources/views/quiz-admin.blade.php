@@ -53,7 +53,7 @@
         .editor { padding: 22px; display: grid; gap: 15px; }
         .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-        .daily-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 12px; }
+        .daily-round { display: grid; gap: 10px; margin: 0; padding-left: 26px; }
         .feedback { margin-bottom: 15px; padding: 12px 16px; background: #293a2b; border-radius: 8px; }
         .error { color: #ffd1c6; }
         @media (max-width: 720px) {
@@ -105,16 +105,35 @@
             <form class="panel editor" style="margin-top: 12px" method="post" action="{{ $adminRoute('daily.save') }}">
                 @csrf
                 <input type="hidden" name="day" value="{{ $day }}">
-                <h2>Difficulty order</h2>
-                <p class="muted">{{ $locked ? 'This date is locked. Choose an open date to set its order.' : 'Set the level for each question. The order locks when the round is first played or made available offline.' }}</p>
-                <div class="daily-slots">
-                    @foreach($order as $index => $level)
-                        <label>Question {{ $index + 1 }}<select name="difficulty[]" required @disabled($locked)>
-                            @foreach([1, 2, 3] as $choice)<option value="{{ $choice }}" @selected((int) old('difficulty.'.$index, $level) === $choice)>Level {{ $choice }}</option>@endforeach
-                        </select></label>
-                    @endforeach
-                </div>
-                @unless($locked)<button class="button primary">Save order</button>@endunless
+                @php($labels = [1 => 'Easy', 2 => 'Medium', 3 => 'Hard'])
+                @if($round)
+                    <h2>Published questions</h2>
+                    <ol class="daily-round">
+                        @foreach($round as $question)
+                            <li>{{ $question['prompt'] }}
+                                <span class="meta">{{ $labels[\App\Services\QuizQuestionSelection::difficulty($question)] }} · {{ $question['id'] }}</span>
+                            </li>
+                        @endforeach
+                    </ol>
+                @elseif($locked)
+                    <p class="muted">This date is closed.</p>
+                @else
+                    <h2>Choose 10 questions</h2>
+                    <p class="muted">Pick 2 easy, 2 medium and 6 hard questions. Publishing locks the round for everyone, including offline players.</p>
+                    <ol class="daily-round">
+                        @foreach($levels as $index => $level)
+                            <li><label>{{ $labels[$level] }}
+                                <select name="questions[]" required>
+                                    <option value="">Choose a question</option>
+                                    @foreach($candidates->get($level, []) as $question)
+                                        <option value="{{ $question['id'] }}" @selected(old('questions.'.$index) === $question['id'])>{{ $question['prompt'] }} ({{ $question['id'] }})</option>
+                                    @endforeach
+                                </select>
+                            </label></li>
+                        @endforeach
+                    </ol>
+                    <button class="button primary">Publish challenge</button>
+                @endif
             </form>
         </section>
     @elseif($screen === 'edit')

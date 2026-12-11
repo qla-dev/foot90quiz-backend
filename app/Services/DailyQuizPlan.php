@@ -9,76 +9,58 @@ use Illuminate\Validation\ValidationException;
 
 class DailyQuizPlan
 {
-    public const DEFAULT_ORDER = [1, 1, 2, 1, 2, 2, 3, 2, 3, 3];
+    public const CURATED_FROM = '2026-12-12';
 
-    public static function forDay(string $day, Collection $pool): Collection
+    public const LEVELS = [1, 1, 2, 2, 3, 3, 3, 3, 3, 3];
+
+    public static function forDay(string $day): ?Collection
     {
         $plan = DB::table('daily_quiz_plans')->where('day', $day)->first();
         if ($plan?->questions !== null) {
-            return collect(json_decode($plan->questions, true, flags: JSON_THROW_ON_ERROR));
+            return self::questions($plan);
         }
 
-        return DB::transaction(function () use ($day, $pool) {
-            $plan = self::lock($day);
-            if ($plan->questions !== null) {
-                return collect(json_decode($plan->questions, true, flags: JSON_THROW_ON_ERROR));
-            }
-
-            $existing = QuizMatch::where('daily_date', $day)->orderBy('created_at')->orderBy('id')->first(['questions']);
-            $order = self::order($plan);
-            $questions = $existing
-                ? collect($existing->questions)
-                : QuizQuestionSelection::ordered($pool->sortBy(fn (array $q) => hash('sha256', $day.':'.$q['id'])), $order);
-            abort_if($questions->count() !== count($order), 503, 'There are too few questions in the Daily Challenge pack.');
-            if ($existing) {
-                $byId = $pool->keyBy('id');
-                $questions = $questions->map(fn (array $question) => $question + [
-                    'difficulty' => QuizQuestionSelection::difficulty($byId->get($question['id'], $question)),
-                ]);
-                $order = $questions->map(QuizQuestionSelection::difficulty(...))->all();
-            }
-
-            DB::table('daily_quiz_plans')->where('day', $day)->update([
-                'difficulty_order' => json_encode($order, JSON_THROW_ON_ERROR),
-                'questions' => json_encode($questions->all(), JSON_THROW_ON_ERROR),
-            ]);
-
-            return $questions;
-        }, 3);
+        return $day < self::CURATED_FROM ? self::previousRound($day) : null;
     }
 
-    public static function schedule(string $day, array $order): void
+    public static function questions(object $plan): Collection
     {
-        DB::transaction(function () use ($day, $order) {
-            $plan = self::lock($day);
+        return collect(json_decode($plan->questions, true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    public static function publish(string $day, array $ids): void
+    {
+        DB::transaction(function () use ($day, $ids) {
+            DB::table('daily_quiz_plans')->insertOrIgnore(['day' => $day]);
+            $plan = DB::table('daily_quiz_plans')->where('day', $day)->lockForUpdate()->first();
             if ($plan->questions !== null || QuizMatch::where('daily_date', $day)->exists()) {
                 throw ValidationException::withMessages(['day' => 'This Daily Challenge is already published. Choose another date.']);
             }
 
-            $available = QuizQuestionSelection::pool('europe')->countBy(QuizQuestionSelection::difficulty(...));
-            foreach (array_count_values($order) as $level => $count) {
-                if ($count > $available->get($level, 0)) {
-                    throw ValidationException::withMessages(['difficulty' => "The European pack has too few level {$level} questions for this order."]);
-                }
+            $bank = QuizQuestionSelection::pool('europe')->keyBy('id');
+            $questions = collect($ids)->map(fn (string $id) => $bank->get($id));
+            if (count($ids) !== count(self::LEVELS) || count(array_unique($ids)) !== count($ids) || $questions->contains(null)) {
+                throw ValidationException::withMessages(['questions' => 'Choose 10 different questions from the European question bank.']);
+            }
+
+            $levels = $questions->map(QuizQuestionSelection::difficulty(...))->all();
+            $mix = $levels;
+            sort($mix);
+            if ($mix !== self::LEVELS) {
+                throw ValidationException::withMessages(['questions' => 'Choose 2 easy, 2 medium and 6 hard questions.']);
             }
 
             DB::table('daily_quiz_plans')->where('day', $day)->update([
-                'difficulty_order' => json_encode($order, JSON_THROW_ON_ERROR),
+                'difficulty_order' => json_encode($levels, JSON_THROW_ON_ERROR),
+                'questions' => json_encode($questions->values()->all(), JSON_THROW_ON_ERROR),
             ]);
         }, 3);
     }
 
-    public static function order(?object $plan): array
+    private static function previousRound(string $day): ?Collection
     {
-        return $plan?->difficulty_order === null
-            ? self::DEFAULT_ORDER
-            : json_decode($plan->difficulty_order, true, flags: JSON_THROW_ON_ERROR);
-    }
+        $match = QuizMatch::where('daily_date', $day)->orderBy('created_at')->orderBy('id')->first(['questions']);
 
-    private static function lock(string $day): object
-    {
-        DB::table('daily_quiz_plans')->insertOrIgnore(['day' => $day]);
-
-        return DB::table('daily_quiz_plans')->where('day', $day)->lockForUpdate()->first();
+        return $match ? collect($match->questions) : null;
     }
 }

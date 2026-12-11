@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Services\DailyQuizPlan;
 use App\Services\QuizQuestionSelection;
 use App\Services\StreakProgress;
+use Carbon\CarbonImmutable;
+use Database\Seeders\DailyQuizPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -63,39 +65,46 @@ class QuizDifficultyTest extends TestCase
         $this->assertSame(['c', 'b', 'a', 'd'], $round->pluck('id')->all());
     }
 
-    public function test_manual_daily_order_is_shared_and_frozen_when_downloaded(): void
+    public function test_published_daily_questions_are_shared_and_frozen_online_and_offline(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-12 12:00', StreakProgress::TIMEZONE));
         $this->seed();
         $this->artisan('quiz-admin:password')->expectsQuestion('Dashboard password', 'daily-test-password')->assertSuccessful();
         $this->post('/admin/login', ['username' => 'qla.dev', 'password' => 'daily-test-password'])->assertRedirect('/admin');
         $day = StreakProgress::day()->toDateString();
-        $order = [3, 2, 1, 3, 2, 1, 2, 1, 2, 3];
-        $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('Difficulty order');
-        $this->post('/admin/daily', ['day' => $day, 'difficulty' => $order])->assertRedirect('/admin/daily?day='.$day);
+        $ids = DailyQuizPlanSeeder::ROUNDS[$day];
+        $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('Choose 10 questions');
+        $invalid = [...$ids];
+        $invalid[9] = 'p08';
+        $this->post('/admin/daily', ['day' => $day, 'questions' => $invalid])->assertSessionHasErrors('questions');
 
         Sanctum::actingAs(User::factory()->create());
-        $catalog = $this->getJson('/api/offline/catalog/europe')->assertOk()->json();
-        $ids = $catalog['daily'][$day]['ids'];
-        $questions = collect($catalog['questions'])->keyBy('question.id');
-        $this->assertSame($order, array_map(fn (string $id) => $questions[$id]['question']['difficulty'], $ids));
-        $this->assertCount(10, array_unique($ids));
-        $this->assertSame(DailyQuizPlan::DEFAULT_ORDER, array_map(fn (string $id) => $questions[$id]['question']['difficulty'],
-            $catalog['daily'][StreakProgress::day()->addDay()->toDateString()]['ids']));
+        $this->getJson('/api/offline/catalog/europe')->assertOk()->assertJsonPath('daily', []);
+        $this->postJson('/api/matches', ['id' => Str::uuid()->toString(), 'mode' => 'daily', 'pack' => 'europe', 'count' => 10])
+            ->assertConflict();
+        $this->post('/admin/daily', ['day' => $day, 'questions' => $ids])->assertRedirect('/admin/daily?day='.$day);
 
-        $this->post('/admin/daily', ['day' => $day, 'difficulty' => DailyQuizPlan::DEFAULT_ORDER])->assertSessionHasErrors('day');
-        $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('This date is locked');
+        $catalog = $this->getJson('/api/offline/catalog/europe')->assertOk()->json();
+        $this->assertSame([$day], array_keys($catalog['daily']));
+        $this->assertSame($ids, $catalog['daily'][$day]['ids']);
+        $questions = collect($catalog['questions'])->keyBy('question.id');
+        $this->assertSame(DailyQuizPlan::LEVELS, array_map(fn (string $id) => $questions[$id]['question']['difficulty'], $ids));
+
+        $this->post('/admin/daily', ['day' => $day, 'questions' => $ids])->assertSessionHasErrors('day');
+        $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('Published questions');
 
         $edited = Question::findOrFail($ids[0]);
-        $edited->content = array_replace($edited->content, ['difficulty' => 1]);
+        $edited->content = array_replace($edited->content, ['difficulty' => 3]);
         $edited->save();
         Sanctum::actingAs(User::factory()->create());
         $id = Str::uuid()->toString();
         $this->postJson('/api/matches', ['id' => $id, 'mode' => 'daily', 'pack' => 'europe', 'count' => 10, 'difficulty' => 'beginner'])
-            ->assertOk()->assertJsonPath('question.id', $ids[0])->assertJsonPath('question.difficulty', 3);
+            ->assertOk()->assertJsonPath('question.id', $ids[0])->assertJsonPath('question.difficulty', 1)
+            ->assertJsonPath('dailyDate', $day);
         $this->assertSame($ids, collect(QuizMatch::findOrFail($id)->questions)->pluck('id')->all());
         $download = $this->getJson('/api/offline/catalog/europe')->assertOk()->json('daily.'.$day);
         $this->assertSame($ids, collect($download['questions'])->pluck('question.id')->all());
-        $this->assertSame($order, collect($download['questions'])->pluck('question.difficulty')->all());
+        $this->assertSame(DailyQuizPlan::LEVELS, collect($download['questions'])->pluck('question.difficulty')->all());
     }
 
     private function mix(array $round): array

@@ -82,10 +82,11 @@ class QuizController extends Controller
                 return $existing->snapshot();
             }
 
-            $pool = QuizQuestionSelection::pool($pack, $mode === 'whoami');
             $questions = $date === null
-                ? QuizQuestionSelection::round($pool, $count, $input['difficulty'] ?? QuizQuestionSelection::DEFAULT_PRESET)
-                : DailyQuizPlan::forDay($date, $pool);
+                ? QuizQuestionSelection::round(QuizQuestionSelection::pool($pack, $mode === 'whoami'), $count,
+                    $input['difficulty'] ?? QuizQuestionSelection::DEFAULT_PRESET)
+                : DailyQuizPlan::forDay($date);
+            abort_if($questions === null, 409, 'Today’s Daily Challenge has not been published yet.');
             abort_if($questions->count() < $count, 503, 'There are too few questions in this pack.');
 
             return QuizMatch::create([

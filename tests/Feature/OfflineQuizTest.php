@@ -3,8 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\StreakProgress;
+use Carbon\CarbonImmutable;
+use Database\Seeders\DailyQuizPlanSeeder;
 use Database\Seeders\QuestionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -15,7 +19,9 @@ class OfflineQuizTest extends TestCase
 
     public function test_downloaded_daily_syncs_once_and_credits_only_personal_xp(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-12 12:00', StreakProgress::TIMEZONE));
         $this->seed(QuestionSeeder::class);
+        $this->seed(DailyQuizPlanSeeder::class);
         Sanctum::actingAs(User::factory()->create());
         $catalog = $this->getJson('/backend/api/offline/catalog/europe')->assertOk()->json();
         $day = $catalog['from'];
@@ -37,6 +43,15 @@ class OfflineQuizTest extends TestCase
             'dailySignature' => $daily['signature'],
             'answers' => $answers,
         ];
+
+        $this->assertCount(3, $catalog['daily']);
+        $this->assertCount(30, collect($catalog['daily'])->pluck('ids')->flatten()->unique());
+        $snapshot = DB::table('daily_quiz_plans')->where('day', $day)->value('questions');
+        $changed = json_decode($snapshot, true, flags: JSON_THROW_ON_ERROR);
+        $changed[0]['prompt'] = 'The round was replaced after this download.';
+        DB::table('daily_quiz_plans')->where('day', $day)->update(['questions' => json_encode($changed, JSON_THROW_ON_ERROR)]);
+        $this->postJson('/backend/api/offline/matches', $payload)->assertUnprocessable();
+        DB::table('daily_quiz_plans')->where('day', $day)->update(['questions' => $snapshot]);
 
         $this->postJson('/backend/api/offline/matches', $payload)->assertOk()->assertJsonPath('status', 'recorded');
         $this->postJson('/backend/api/offline/matches', $payload)->assertOk()->assertJsonPath('status', 'alreadyRecorded');
