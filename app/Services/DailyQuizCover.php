@@ -19,6 +19,10 @@ class DailyQuizCover
 
     public static function defaultImage(string $day): string
     {
+        if ($day === '2026-12-12') {
+            return resource_path('daily-covers/haaland-play.jpg');
+        }
+
         $images = [
             'ronaldo-play.jpg', 'mbappe-play.jpg', 'haaland-play.jpg', 'saka-arsenal-pack.jpg',
             'gvardiol-pack.jpg', 'vinicius-pack.jpg', 'lautaro-inter-pack.jpg', 'musiala-pack.jpg',
