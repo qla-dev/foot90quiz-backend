@@ -130,7 +130,10 @@ class QuizDifficultyTest extends TestCase
         $this->get($firstUrl)->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->seed(DailyQuizPlanSeeder::class);
         $round = DailyQuizPlan::forDay($day)->all();
-        $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('Replace cover')->assertSee('Published questions');
+        $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('Replace cover')->assertSee('Published questions')
+            ->assertSee('flatpickr.min.js')->assertSee('New Daily Challenge')->assertDontSee('Next open date')
+            ->assertViewHas('nextOpenDay', '2026-12-15')
+            ->assertViewHas('publishedDays', fn (array $days) => collect($days)->sort()->values()->all() === ['2026-12-12', '2026-12-13', '2026-12-14']);
 
         $secondUrl = $this->post('/admin/daily/cover', [
             'day' => $day,
@@ -143,9 +146,17 @@ class QuizDifficultyTest extends TestCase
 
         Sanctum::actingAs(User::factory()->create());
         $this->getJson('/api/offline/catalog/europe')->assertOk()->assertJsonPath('daily.'.$day.'.cover', $secondUrl);
+        $matchId = Str::uuid()->toString();
         $this->postJson('/api/matches', [
-            'id' => Str::uuid()->toString(), 'mode' => 'daily', 'pack' => 'europe', 'count' => 10,
+            'id' => $matchId, 'mode' => 'daily', 'pack' => 'europe', 'count' => 10,
         ])->assertOk()->assertJsonPath('dailyCover', $secondUrl)->assertJsonPath('question.id', $round[0]['id']);
+
+        $historicalMatch = QuizMatch::findOrFail($matchId)->replicate();
+        $historicalMatch->id = Str::uuid()->toString();
+        $historicalMatch->daily_date = '2026-12-10';
+        $historicalMatch->save();
+        $this->get('/admin/daily?day=2026-12-10')->assertOk()->assertSee('Published questions')
+            ->assertViewHas('publishedDays', fn (array $days) => in_array($historicalMatch->daily_date, $days, true));
     }
 
     private function mix(array $round): array

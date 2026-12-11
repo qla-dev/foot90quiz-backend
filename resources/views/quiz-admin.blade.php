@@ -3,7 +3,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Question bank · Foot90Quiz</title>
+    <title>{{ $screen === 'daily' ? 'Daily Challenge' : 'Question bank' }} · Foot90Quiz</title>
+    @if($screen === 'daily')<link rel="stylesheet" href="{{ asset('admin-assets/flatpickr/flatpickr.min.css') }}">@endif
     <style>
         :root { color-scheme: dark; --page: #091311; --panel: #12201c; --line: #2b3d35; --text: #f1f5ee; --muted: #a8b9ae; --accent: #c7ff64; }
         * { box-sizing: border-box; }
@@ -58,6 +59,24 @@
         .daily-cover-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
         .daily-cover-fields { display: grid; gap: 9px; min-width: 0; }
         @media (max-width: 620px) { .daily-cover-layout { grid-template-columns: 1fr; } }
+        .calendar-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: .85rem; }
+        .calendar-legend span { display: inline-flex; align-items: center; gap: 6px; }
+        .calendar-legend span::before, .flatpickr-day.has-challenge::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--marker); }
+        .calendar-scheduled { --marker: var(--accent); }
+        .calendar-past { --marker: #87bffa; }
+        .flatpickr-calendar { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 28px #0006; }
+        .flatpickr-calendar.arrowTop::before, .flatpickr-calendar.arrowTop::after { border-bottom-color: var(--line); }
+        .flatpickr-calendar.arrowBottom::before, .flatpickr-calendar.arrowBottom::after { border-top-color: var(--line); }
+        .flatpickr-months .flatpickr-month, .flatpickr-current-month .flatpickr-monthDropdown-months { background: var(--panel); color: var(--text); }
+        .flatpickr-current-month .numInput { border: 0; border-radius: 0; }
+        .flatpickr-months .flatpickr-prev-month, .flatpickr-months .flatpickr-next-month { color: var(--text); fill: var(--text); }
+        .flatpickr-weekday { color: var(--muted); }
+        .flatpickr-day { color: var(--text); }
+        .flatpickr-day.prevMonthDay, .flatpickr-day.nextMonthDay { color: var(--muted); }
+        .flatpickr-day:hover, .flatpickr-day:focus { background: var(--line); border-color: var(--line); color: var(--text); }
+        .flatpickr-day.selected, .flatpickr-day.selected:hover, .flatpickr-day.selected:focus { background: var(--accent); border-color: var(--accent); color: #14220b; }
+        .flatpickr-day.has-challenge::after { position: absolute; bottom: 3px; left: 50%; translate: -50% 0; }
+        .flatpickr-day.selected.has-challenge::after { background: #14220b; }
         .feedback { margin-bottom: 15px; padding: 12px 16px; background: #293a2b; border-radius: 8px; }
         .error { color: #ffd1c6; }
         @media (max-width: 720px) {
@@ -100,10 +119,14 @@
             @if(session('saved'))<p class="feedback" role="status">{{ session('saved') }}</p>@endif
             @if($errors->any())<p class="feedback error" role="alert">{{ $errors->first() }}</p>@endif
             <form class="panel editor" method="get" action="{{ $adminRoute('daily') }}">
-                <label>Date<input name="day" type="date" value="{{ $day }}" required></label>
+                <label>Date<input id="daily-date" name="day" type="date" value="{{ $day }}" aria-describedby="daily-calendar-legend" required></label>
+                <div id="daily-calendar-legend" class="calendar-legend">
+                    <span class="calendar-scheduled">Published</span>
+                    <span class="calendar-past">Past challenge</span>
+                </div>
                 <div class="actions">
                     <button class="button">View schedule</button>
-                    @if($locked)<a class="button" href="{{ $adminRoute('daily', ['day' => $nextOpenDay]) }}">Next open date</a>@endif
+                    <a class="button primary" href="{{ $adminRoute('daily', ['day' => $nextOpenDay]) }}">New Daily Challenge</a>
                 </div>
             </form>
             <form id="daily-cover-form" class="panel editor" style="margin-top: 12px" method="post" enctype="multipart/form-data" action="{{ $adminRoute('daily.cover.save', ['day' => $day]) }}">
@@ -268,7 +291,24 @@
     @endif
 </main>
 @if($screen === 'daily')
+    <script src="{{ asset('admin-assets/flatpickr/flatpickr.min.js') }}"></script>
     <script>
+        const publishedDays = new Set(@js($publishedDays));
+        const today = @js($today);
+        if (window.flatpickr) {
+            flatpickr('#daily-date', {
+                dateFormat: 'Y-m-d',
+                disableMobile: true,
+                onDayCreate(_selected, _text, picker, element) {
+                    const date = picker.formatDate(element.dateObj, 'Y-m-d');
+                    if (!publishedDays.has(date)) return;
+                    const past = date < today;
+                    element.classList.add('has-challenge', past ? 'calendar-past' : 'calendar-scheduled');
+                    element.setAttribute('aria-label', element.getAttribute('aria-label') + (past ? ', past challenge' : ', published challenge'));
+                },
+            });
+        }
+
         const form = document.getElementById('daily-cover-form');
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
