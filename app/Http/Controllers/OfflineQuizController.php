@@ -117,7 +117,7 @@ class OfflineQuizController extends Controller
                 $choice = $remaining > 0 && $entry['choice'] !== null ? (int) $entry['choice'] : null;
                 $right = $choice === $question['answer'];
                 $combo = $right ? $combo + 1 : 0;
-                $earned = $right ? QuizScoring::CORRECT : 0;
+                $earned = $right ? QuizScoring::correctAnswer($remaining, $seconds, $combo) : 0;
                 $total += $earned;
                 $correct += (int) $right;
                 $answers[] = ['choice' => $choice, 'combo' => $combo, 'xp' => $earned, 'day' => $day];

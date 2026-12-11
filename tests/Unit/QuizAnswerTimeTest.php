@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Models\QuizMatch;
+use App\Services\QuizScoring;
 use PHPUnit\Framework\TestCase;
 
 class QuizAnswerTimeTest extends TestCase
@@ -14,5 +15,15 @@ class QuizAnswerTimeTest extends TestCase
         }
 
         $this->assertSame(30, (new QuizMatch(['mode' => 'daily', 'answer_seconds' => 60]))->answerTime());
+    }
+
+    public function test_correct_answers_keep_speed_and_streak_bonuses(): void
+    {
+        foreach (QuizMatch::ANSWER_TIMES as $seconds) {
+            $this->assertSame(1, QuizScoring::correctAnswer($seconds * 500 - 1, $seconds, 1));
+            $this->assertSame(2, QuizScoring::correctAnswer($seconds * 500, $seconds, 2));
+            $this->assertSame(2, QuizScoring::correctAnswer($seconds * 500 - 1, $seconds, 3));
+            $this->assertSame(3, QuizScoring::correctAnswer($seconds * 500, $seconds, 3));
+        }
     }
 }

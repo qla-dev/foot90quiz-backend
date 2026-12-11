@@ -56,13 +56,13 @@ class OfflineQuizTest extends TestCase
         DB::table('daily_quiz_plans')->where('day', $day)->update(['questions' => $snapshot]);
 
         $this->postJson('/backend/api/offline/matches', $payload)->assertOk()
-            ->assertJsonPath('status', 'recorded')->assertJsonPath('points', 8);
+            ->assertJsonPath('status', 'recorded')->assertJsonPath('points', 22);
         $this->postJson('/backend/api/offline/matches', $payload)->assertOk()
-            ->assertJsonPath('status', 'alreadyRecorded')->assertJsonPath('points', 8);
+            ->assertJsonPath('status', 'alreadyRecorded')->assertJsonPath('points', 22);
         $this->postJson('/backend/api/offline/matches', array_replace($payload, ['id' => Str::uuid()->toString()]))
             ->assertOk()->assertJsonPath('status', 'alreadyRecorded');
-        $this->getJson('/backend/api/profile')->assertOk()->assertJsonPath('points', 8)
-            ->assertJsonPath('streakProgress.todayXp', 8)->assertJsonPath('streakProgress.days.0.dailyCompleted', true);
+        $this->getJson('/backend/api/profile')->assertOk()->assertJsonPath('points', 22)
+            ->assertJsonPath('streakProgress.todayXp', 22)->assertJsonPath('streakProgress.days.0.dailyCompleted', true);
         $this->getJson('/backend/api/leaderboard')->assertOk()->assertExactJson([]);
         $this->assertDatabaseCount('quiz_matches', 1);
     }
