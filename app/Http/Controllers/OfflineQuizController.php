@@ -52,6 +52,7 @@ class OfflineQuizController extends Controller
 
         return [
             'owner' => $owner,
+            'linked' => true,
             'pack' => $pack,
             'from' => $from,
             'until' => $validUntil,

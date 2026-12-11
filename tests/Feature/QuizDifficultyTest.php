@@ -38,7 +38,7 @@ class QuizDifficultyTest extends TestCase
     public function test_standard_rounds_apply_each_preset_and_host_choices_reach_party_and_live_rooms(): void
     {
         $this->seed();
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->connected()->create());
         foreach ([
             'beginner' => [16, 4, 0], 'amateur' => [12, 7, 1], 'semi-pro' => [7, 10, 3],
             'professional' => [3, 10, 7], 'world-class' => [0, 6, 14],
@@ -81,7 +81,7 @@ class QuizDifficultyTest extends TestCase
         $invalid[9]['prompt'] = Question::findOrFail('p08')->content['prompt'];
         $this->post('/admin/daily', ['day' => $day, 'questions' => $invalid])->assertSessionHasErrors('questions.9.prompt');
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->connected()->create());
         $this->getJson('/api/offline/catalog/europe')->assertOk()->assertJsonPath('daily', []);
         $this->postJson('/api/matches', ['id' => Str::uuid()->toString(), 'mode' => 'daily', 'pack' => 'europe', 'count' => 10])
             ->assertConflict();
@@ -96,7 +96,7 @@ class QuizDifficultyTest extends TestCase
         $this->post('/admin/daily', ['day' => $day, 'questions' => $questions])->assertSessionHasErrors('day');
         $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('Published questions');
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->connected()->create());
         $id = Str::uuid()->toString();
         $this->postJson('/api/matches', ['id' => $id, 'mode' => 'daily', 'pack' => 'europe', 'count' => 10, 'difficulty' => 'beginner'])
             ->assertOk()->assertJsonPath('question.id', $ids[0])->assertJsonPath('question.difficulty', 1)
@@ -144,7 +144,7 @@ class QuizDifficultyTest extends TestCase
         $this->get($firstUrl)->assertOk();
         $this->getJson('/backend/api/daily/cover')->assertExactJson(['day' => $day, 'cover' => $secondUrl]);
 
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->connected()->create());
         $this->getJson('/api/offline/catalog/europe')->assertOk()->assertJsonPath('daily.'.$day.'.cover', $secondUrl);
         $matchId = Str::uuid()->toString();
         $this->postJson('/api/matches', [

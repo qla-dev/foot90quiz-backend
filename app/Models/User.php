@@ -7,12 +7,24 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
+
+    public const DEFAULT_PLAYER_NAME = 'Player';
+
+    public function quizSignInMethods(): array
+    {
+        return Schema::hasTable('quiz_social_identities')
+            ? DB::table('quiz_social_identities')->where('user_id', $this->id)
+                ->whereIn('provider', ['apple', 'google'])->orderBy('provider')->pluck('provider')->all()
+            : [];
+    }
 
     /**
      * The attributes that are mass assignable.

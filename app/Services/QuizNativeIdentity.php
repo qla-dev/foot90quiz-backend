@@ -25,7 +25,8 @@ class QuizNativeIdentity
         };
     }
 
-    public function subject(string $provider, string $token, ?string $nonce = null): string
+    /** @return array{subject: string, name: ?string} */
+    public function verify(string $provider, string $token, ?string $nonce = null): array
     {
         $apple = $provider === 'apple';
         $keysUrl = $apple ? 'https://appleid.apple.com/auth/keys' : 'https://www.googleapis.com/oauth2/v3/certs';
@@ -53,7 +54,10 @@ class QuizNativeIdentity
             throw $this->invalidToken();
         }
 
-        return $claims->sub;
+        return [
+            'subject' => $claims->sub,
+            'name' => ! $apple && is_string($claims->name ?? null) ? $claims->name : null,
+        ];
     }
 
     private function invalidToken(): ValidationException

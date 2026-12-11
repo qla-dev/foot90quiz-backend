@@ -14,7 +14,7 @@ class PartyQuestionsTest extends TestCase
     public function test_party_can_prepare_a_full_round_without_recording_a_ranked_match(): void
     {
         $this->seed(QuestionSeeder::class);
-        $player = User::factory()->create();
+        $player = User::factory()->connected()->create();
 
         $this->withToken($player->createToken('guest')->plainTextToken)
             ->postJson('/backend/api/party/questions', ['pack' => 'europe', 'count' => 18])
@@ -28,7 +28,7 @@ class PartyQuestionsTest extends TestCase
     {
         config(['services.revenuecat.secret_key' => null, 'services.revenuecat.public_key' => null]);
 
-        $this->withToken(User::factory()->create()->createToken('guest')->plainTextToken)
+        $this->withToken(User::factory()->connected()->create()->createToken('guest')->plainTextToken)
             ->postJson('/backend/api/party/questions', ['pack' => 'world', 'count' => 10])
             ->assertForbidden();
     }

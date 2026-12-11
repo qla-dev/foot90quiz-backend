@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
 use Throwable;
 
@@ -52,7 +53,10 @@ class SocialSignInController extends Controller
     public function nativeSignIn(Request $request, QuizNativeIdentity $identity, PlayerCountry $countries, string $provider): JsonResponse
     {
         abort_unless($identity->configured($provider) && $this->storageReady(), 503, 'This sign-in method is unavailable.');
-        $rules = ['identityToken' => ['required', 'string', 'max:8192']];
+        $rules = [
+            'identityToken' => ['required', 'string', 'max:8192'],
+            'name' => ['nullable', 'string', 'max:255'],
+        ];
         if ($provider === 'apple') {
             $rules['ticket'] = ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/'];
         }
@@ -71,10 +75,13 @@ class SocialSignInController extends Controller
             $nonce = (clone $appleAttempt)->where('expires_at', '>', now())->value('nonce');
             abort_unless($nonce, 410, 'Sign-in expired. Try again.');
         }
-        $subjectHash = hash('sha256', $identity->subject($provider, $input['identityToken'], $nonce));
+        $verified = $identity->verify($provider, $input['identityToken'], $nonce);
+        $subjectHash = hash('sha256', $verified['subject']);
+        // Apple provides the full name through the native credential on initial consent.
+        $name = mb_substr(Str::squish($verified['name'] ?: ($input['name'] ?? '')), 0, 100);
         $country = $countries->resolve($request);
 
-        return DB::transaction(function () use ($actor, $session, $provider, $subjectHash, $appleAttempt, $country) {
+        return DB::transaction(function () use ($actor, $session, $provider, $subjectHash, $appleAttempt, $country, $name) {
             if ($appleAttempt !== null) {
                 abort_unless($appleAttempt->where('expires_at', '>', now())->delete(), 410, 'Sign-in expired. Try again.');
             }
@@ -82,7 +89,7 @@ class SocialSignInController extends Controller
             $validSession = $source->tokens()->whereKey($session->id)->lockForUpdate()->first();
             abort_unless($validSession && (! $validSession->expires_at || $validSession->expires_at->isFuture()), 401);
 
-            return response()->json($this->linkIdentity($source, $validSession, $provider, $subjectHash, $country))
+            return response()->json($this->linkIdentity($source, $validSession, $provider, $subjectHash, $country, $name))
                 ->header('Cache-Control', 'no-store');
         }, 3);
     }
@@ -197,7 +204,7 @@ class SocialSignInController extends Controller
         }, 3);
     }
 
-    private function linkIdentity(User $source, PersonalAccessToken $session, string $provider, string $subjectHash, ?string $country): array
+    private function linkIdentity(User $source, PersonalAccessToken $session, string $provider, string $subjectHash, ?string $country, string $name = ''): array
     {
         $identities = DB::table('quiz_social_identities');
         $alreadyLinked = (clone $identities)->where('user_id', $source->id)->exists();
@@ -218,7 +225,7 @@ class SocialSignInController extends Controller
         $switched = (int) $owner->user_id !== $source->id;
         abort_if($switched && $alreadyLinked, 409, 'This sign-in method belongs to another player.');
 
-        $user = $switched ? User::findOrFail($owner->user_id) : $source;
+        $user = $switched ? User::query()->lockForUpdate()->findOrFail($owner->user_id) : $source;
         // A first sign-in upgrades the guest in place. Old guest tokens must no longer grant access.
         if (! $switched && ! $alreadyLinked) {
             $source->tokens()->delete();
@@ -228,6 +235,11 @@ class SocialSignInController extends Controller
 
         if ($country !== null && $user->country_code !== $country) {
             $user->country_code = $country;
+        }
+        if ($name !== '' && $user->name === User::DEFAULT_PLAYER_NAME) {
+            $user->name = $name;
+        }
+        if ($user->isDirty()) {
             $user->save();
         }
         $token = $user->createToken('quiz account')->plainTextToken;

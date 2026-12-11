@@ -16,7 +16,7 @@ class QuizScoringTest extends TestCase
 
     public function test_profile_uses_finished_matches_for_achievements_and_returns_the_latest_ten_results(): void
     {
-        $player = User::factory()->create();
+        $player = User::factory()->connected()->create();
         $base = [
             'user_id' => $player->id, 'mode' => 'solo', 'pack' => 'europe',
             'questions' => [['cat' => 'Player knowledge', 'answer' => 0]],
@@ -49,8 +49,8 @@ class QuizScoringTest extends TestCase
     public function test_a_live_win_is_credited_once_and_uses_the_same_xp_as_the_profile_and_leaderboard(): void
     {
         $this->freezeTime();
-        $host = User::factory()->create();
-        $guest = User::factory()->create();
+        $host = User::factory()->connected()->create();
+        $guest = User::factory()->connected()->create();
         $room = Room::create([
             'id' => Str::uuid()->toString(),
             'code' => 'XP1234',
@@ -86,7 +86,7 @@ class QuizScoringTest extends TestCase
 
     public function test_legacy_scores_are_credited_at_two_xp_per_correct_answer(): void
     {
-        $player = User::factory()->create();
+        $player = User::factory()->connected()->create();
         $match = QuizMatch::create([
             'id' => Str::uuid()->toString(),
             'user_id' => $player->id,
@@ -109,7 +109,7 @@ class QuizScoringTest extends TestCase
     public function test_wrong_solo_answers_earn_one_xp_and_timeouts_earn_none(): void
     {
         $this->freezeTime();
-        $player = User::factory()->create();
+        $player = User::factory()->connected()->create();
         $question = ['id' => 'test', 'cat' => 'Test', 'prompt' => 'Question', 'options' => ['A', 'B'], 'answer' => 0, 'fact' => 'Fact'];
         $match = QuizMatch::create([
             'id' => Str::uuid()->toString(),

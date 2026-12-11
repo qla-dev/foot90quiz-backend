@@ -21,7 +21,7 @@ class RoomRealtimeTest extends TestCase
             'broadcasting.connections.pusher.app_id' => '123',
             'broadcasting.connections.pusher.options.cluster' => 'us2',
         ]);
-        $host = User::factory()->create();
+        $host = User::factory()->connected()->create();
         $room = Room::create([
             'id' => Str::uuid()->toString(),
             'code' => 'ABC123',
@@ -38,7 +38,7 @@ class RoomRealtimeTest extends TestCase
         $payload = ['socket_id' => '123.456', 'channel_name' => $channel];
         $base = '/backend/api/rooms/'.$room->code;
 
-        $this->withToken(User::factory()->create()->createToken('guest')->plainTextToken)
+        $this->withToken(User::factory()->connected()->create()->createToken('guest')->plainTextToken)
             ->postJson($base.'/realtime/auth', $payload)->assertForbidden();
         $this->app['auth']->forgetGuards();
         $this->withToken($host->createToken('guest')->plainTextToken)

@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class PlayerController extends Controller
@@ -23,7 +22,7 @@ class PlayerController extends Controller
         $country = $countries->resolve($request);
         $token = DB::transaction(function () use ($country) {
             $user = new User([
-                'name' => 'Player',
+                'name' => User::DEFAULT_PLAYER_NAME,
                 'email' => Str::uuid().'@guest.invalid',
                 'password' => Str::random(48),
             ]);
@@ -85,9 +84,7 @@ class PlayerController extends Controller
                 'bestRush' => (int) $stats->best_rush,
                 'playerKnowledgeCorrect' => $this->playerKnowledgeProgress($completed),
             ],
-            'signInMethods' => Schema::hasTable('quiz_social_identities')
-                ? DB::table('quiz_social_identities')->where('user_id', $user->id)->orderBy('provider')->pluck('provider')->all()
-                : [],
+            'signInMethods' => $user->quizSignInMethods(),
         ];
     }
 

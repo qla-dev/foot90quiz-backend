@@ -13,9 +13,30 @@ class NativeQuizIdentityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_guests_need_a_connected_account_for_all_gameplay_endpoints(): void
+    {
+        $guest = User::factory()->create()->createToken('guest')->plainTextToken;
+        $this->withToken($guest)->getJson('/api/profile')->assertOk()->assertJsonPath('signInMethods', []);
+
+        foreach ([
+            ['POST', '/api/matches'],
+            ['POST', '/backend/api/matches'],
+            ['POST', '/api/matches/a2122570-4538-47dc-9996-8fb677f80dbb/answer'],
+            ['POST', '/api/party/questions'],
+            ['GET', '/api/offline/catalog/europe'],
+            ['POST', '/api/offline/matches'],
+            ['POST', '/api/rooms'],
+            ['GET', '/api/rooms/ABC123'],
+            ['POST', '/api/rooms/ABC123/join'],
+            ['POST', '/api/rooms/ABC123/realtime/auth'],
+        ] as [$method, $url]) {
+            $this->json($method, $url)->assertForbidden()->assertJsonPath('code', 'sign_in_required');
+        }
+    }
+
     public function test_apple_sign_in_requires_a_session_bound_nonce_and_upgrades_the_guest(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['name' => User::DEFAULT_PLAYER_NAME]);
         $guestToken = $user->createToken('guest')->plainTextToken;
         $otherToken = User::factory()->create()->createToken('guest')->plainTextToken;
         config(['services.quiz_native_oauth.apple' => '90.qla.dev']);
@@ -23,7 +44,7 @@ class NativeQuizIdentityTest extends TestCase
 
         $apple = $this->withToken($guestToken)->postJson('/api/auth/native/apple/start')->assertOk();
         $claims = ['iss' => 'https://appleid.apple.com', 'aud' => '90.qla.dev', 'nonce' => hash('sha256', $apple->json('nonce'))];
-        $payload = ['ticket' => $apple->json('ticket'), 'identityToken' => $this->token($key, $claims)];
+        $payload = ['ticket' => $apple->json('ticket'), 'identityToken' => $this->token($key, $claims), 'name' => 'Lea  Novak'];
 
         $this->app['auth']->forgetGuards();
         $this->withToken($otherToken)->postJson('/api/auth/native/apple', $payload)->assertGone();
@@ -39,7 +60,8 @@ class NativeQuizIdentityTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($guestToken)->getJson('/api/profile')->assertUnauthorized();
         $this->app['auth']->forgetGuards();
-        $this->withToken($accountToken)->getJson('/api/profile')->assertOk()->assertJsonPath('id', $user->id);
+        $this->withToken($accountToken)->getJson('/api/profile')->assertOk()->assertJsonPath('id', $user->id)
+            ->assertJsonPath('name', 'Lea Novak')->assertJsonPath('signInMethods', ['apple']);
     }
 
     public function test_google_accepts_the_mobile_client_and_reuses_an_existing_account(): void
@@ -55,16 +77,18 @@ class NativeQuizIdentityTest extends TestCase
             'https://country.example/1.1.1.1' => Http::response(['country' => 'IT']),
         ]);
         $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8']);
-        $claims = ['iss' => 'https://accounts.google.com', 'aud' => 'foot90-ios'];
-        $first = User::factory()->create();
+        $claims = ['iss' => 'https://accounts.google.com', 'aud' => 'foot90-ios', 'name' => 'Amir Hadžić'];
+        $first = User::factory()->create(['name' => User::DEFAULT_PLAYER_NAME]);
         $guest = $first->createToken('guest')->plainTextToken;
 
         $this->withToken($guest)->postJson('/api/auth/native/google', [
             'identityToken' => $this->token($key, [...$claims, 'aud' => 'another-app']),
         ])->assertUnprocessable();
-        $this->postJson('/api/auth/native/google', ['identityToken' => $this->token($key, $claims)])
+        $this->postJson('/api/auth/native/google', ['identityToken' => $this->token($key, $claims), 'name' => 'Fallback'])
             ->assertOk()->assertJsonPath('switchedAccount', false);
         $this->assertSame('BA', $first->refresh()->country_code);
+        $this->assertSame('Amir Hadžić', $first->name);
+        $first->update(['name' => 'My nickname']);
 
         $this->app['auth']->forgetGuards();
         $this->withServerVariables(['REMOTE_ADDR' => '1.1.1.1']);
@@ -74,7 +98,7 @@ class NativeQuizIdentityTest extends TestCase
         ])->assertOk()->assertJsonPath('switchedAccount', true)->json('token');
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->getJson('/api/profile')->assertOk()->assertJsonPath('id', $first->id)
-            ->assertJsonPath('countryCode', 'IT');
+            ->assertJsonPath('countryCode', 'IT')->assertJsonPath('name', 'My nickname');
     }
 
     private function providerKey(string $url): OpenSSLAsymmetricKey

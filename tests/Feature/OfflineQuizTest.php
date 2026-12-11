@@ -22,7 +22,7 @@ class OfflineQuizTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-12 12:00', StreakProgress::TIMEZONE));
         $this->seed(QuestionSeeder::class);
         $this->seed(DailyQuizPlanSeeder::class);
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->connected()->create());
         $catalog = $this->getJson('/backend/api/offline/catalog/europe')->assertOk()->json();
         $day = $catalog['from'];
         $daily = $catalog['daily'][$day];
@@ -66,7 +66,7 @@ class OfflineQuizTest extends TestCase
     public function test_sync_rejects_tampered_questions_and_another_accounts_catalog(): void
     {
         $this->seed(QuestionSeeder::class);
-        $player = User::factory()->create();
+        $player = User::factory()->connected()->create();
         Sanctum::actingAs($player);
         $catalog = $this->getJson('/backend/api/offline/catalog/europe')->assertOk()->json();
         $answers = collect($catalog['questions'])->reject(fn (array $entry) => ! empty($entry['question']['clues']))
@@ -86,7 +86,7 @@ class OfflineQuizTest extends TestCase
         $tampered = $payload;
         $tampered['answers'][0]['question']['answer'] = ($answers[0]['question']['answer'] + 1) % 4;
         $this->postJson('/backend/api/offline/matches', $tampered)->assertUnprocessable();
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->connected()->create());
         $this->postJson('/backend/api/offline/matches', $payload)->assertUnprocessable();
         $this->assertDatabaseCount('quiz_matches', 0);
     }
