@@ -54,6 +54,10 @@
         .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         .actions { display: flex; flex-wrap: wrap; gap: 8px; }
         .daily-round { display: grid; gap: 10px; margin: 0; padding-left: 26px; }
+        .daily-cover { display: block; width: 100%; max-width: 420px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); border-radius: 10px; }
+        .daily-cover-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+        .daily-cover-fields { display: grid; gap: 9px; min-width: 0; }
+        @media (max-width: 620px) { .daily-cover-layout { grid-template-columns: 1fr; } }
         .feedback { margin-bottom: 15px; padding: 12px 16px; background: #293a2b; border-radius: 8px; }
         .error { color: #ffd1c6; }
         @media (max-width: 720px) {
@@ -100,6 +104,23 @@
                 <div class="actions">
                     <button class="button">View schedule</button>
                     @if($locked)<a class="button" href="{{ $adminRoute('daily', ['day' => $nextOpenDay]) }}">Next open date</a>@endif
+                </div>
+            </form>
+            <form id="daily-cover-form" class="panel editor" style="margin-top: 12px" method="post" enctype="multipart/form-data" action="{{ $adminRoute('daily.cover.save', ['day' => $day]) }}">
+                @csrf
+                <input type="hidden" name="day" value="{{ $day }}">
+                <h2>Daily Challenge cover</h2>
+                <div class="daily-cover-layout">
+                    <img class="daily-cover" src="{{ $cover ?? $adminRoute('daily.cover.default', ['day' => $day]) }}" alt="{{ $cover ? 'Current cover' : 'Default cover' }}">
+                    <div class="daily-cover-fields">
+                        <p class="muted" data-default-cover @if($cover) hidden @endif>This date uses the default cover until you upload an image.</p>
+                        <label><span data-cover-label>{{ $cover ? 'Choose a replacement image' : 'Choose an image' }}</span>
+                            <input type="file" name="cover" accept="image/jpeg,image/png,image/webp" required>
+                        </label>
+                        <p class="muted">JPG, PNG or WebP, up to 5 MB and 4,000 pixels per side.</p>
+                        <div class="actions"><button class="button primary">{{ $cover ? 'Replace cover' : 'Upload cover' }}</button></div>
+                        <p class="muted" role="status"></p>
+                    </div>
                 </div>
             </form>
             <form class="panel editor" style="margin-top: 12px" method="post" action="{{ $adminRoute('daily.save') }}">
@@ -246,5 +267,41 @@
         </div>
     @endif
 </main>
+@if($screen === 'daily')
+    <script>
+        const form = document.getElementById('daily-cover-form');
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const button = form.querySelector('button');
+            const status = form.querySelector('[role="status"]');
+            button.disabled = true;
+            status.textContent = 'Uploading cover…';
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: { Accept: 'application/json' },
+                    body: new FormData(form),
+                });
+                const result = await response.json();
+                if (!response.ok || !result.cover) {
+                    status.textContent = result.errors?.cover?.[0] ?? 'The cover could not be saved. Please try again.';
+                    return;
+                }
+                const preview = form.querySelector('img');
+                preview.src = result.cover;
+                preview.alt = 'Current cover';
+                form.querySelector('[data-default-cover]').hidden = true;
+                form.querySelector('[data-cover-label]').textContent = 'Choose a replacement image';
+                form.querySelector('input[type="file"]').value = '';
+                button.textContent = 'Replace cover';
+                status.textContent = 'Cover saved.';
+            } catch {
+                status.textContent = 'The cover could not be saved. Please try again.';
+            } finally {
+                button.disabled = false;
+            }
+        });
+    </script>
+@endif
 </body>
 </html>

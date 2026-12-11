@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DailyQuizCoverController;
 use App\Http\Controllers\DailyQuizPlanController;
 use App\Http\Controllers\QuestionAdminController;
 use App\Http\Middleware\RequireQuizAdmin;
@@ -18,6 +19,8 @@ foreach (['admin' => 'quiz-admin.', 'backend/admin' => 'backend.quiz-admin.'] as
             Route::get('/', 'index')->name('index');
             Route::get('/daily', [DailyQuizPlanController::class, 'show'])->name('daily');
             Route::post('/daily', [DailyQuizPlanController::class, 'save'])->name('daily.save');
+            Route::get('/daily/default-image', [DailyQuizCoverController::class, 'defaultImage'])->name('daily.cover.default');
+            Route::post('/daily/cover', [DailyQuizCoverController::class, 'save'])->name('daily.cover.save');
             Route::post('/logout', 'logout')->name('logout');
             Route::get('/questions/new', 'edit')->name('create');
             Route::post('/questions', 'save')->name('store');

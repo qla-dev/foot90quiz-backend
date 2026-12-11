@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\DailyQuizCover;
 use App\Services\QuizQuestionSelection;
 use App\Services\QuizScoring;
 use Illuminate\Database\Eloquent\Model;
@@ -58,6 +59,7 @@ class QuizMatch extends Model
             'id' => $this->id,
             'mode' => $this->mode,
             'dailyDate' => $this->daily_date,
+            'dailyCover' => $this->daily_date !== null && $this->position === 0 ? DailyQuizCover::forDay($this->daily_date) : null,
             'position' => $this->position,
             'count' => $this->question_count,
             'points' => $this->earnedXp(),

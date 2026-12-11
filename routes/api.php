@@ -1,7 +1,8 @@
 <?php
 
-use App\Http\Controllers\PlayerController;
+use App\Http\Controllers\DailyQuizCoverController;
 use App\Http\Controllers\OfflineQuizController;
+use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\QuizController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SocialSignInController;
@@ -11,6 +12,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => ['status' => 'ok']);
+Route::get('/daily/cover', [DailyQuizCoverController::class, 'current'])->middleware('throttle:60,1');
+Route::get('/daily/covers/{file}', [DailyQuizCoverController::class, 'image'])
+    ->where('file', '[a-zA-Z0-9]{40}\.(jpg|jpeg|png|webp)');
 Route::get('/questions', fn () => [
     'questions' => Question::query()->whereIn('pack', ['europe', 'world'])
         ->orderBy('id')->get(['content'])->pluck('content'),

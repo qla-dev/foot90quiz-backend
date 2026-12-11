@@ -12,6 +12,8 @@ use App\Services\StreakProgress;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DailyQuizPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -104,6 +106,46 @@ class QuizDifficultyTest extends TestCase
         $download = $this->getJson('/api/offline/catalog/europe')->assertOk()->json('daily.'.$day);
         $this->assertSame($ids, collect($download['questions'])->pluck('question.id')->all());
         $this->assertSame(DailyQuizPlan::LEVELS, collect($download['questions'])->pluck('question.difficulty')->all());
+    }
+
+    public function test_daily_cover_can_be_uploaded_before_publication_and_replaced_afterward(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-12 12:00', StreakProgress::TIMEZONE));
+        $this->seed();
+        Storage::fake('local');
+        $day = '2026-12-12';
+        $this->post('/admin/daily/cover', ['day' => $day])->assertRedirect('/admin/login');
+        $this->artisan('quiz-admin:password')->expectsQuestion('Dashboard password', 'daily-test-password')->assertSuccessful();
+        $this->post('/admin/login', ['username' => 'qla.dev', 'password' => 'daily-test-password'])->assertRedirect('/admin');
+        $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('Upload cover')->assertSee('Default cover');
+        $this->get('/admin/daily/default-image?day='.$day)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->post('/admin/daily/cover', ['day' => $day, 'cover' => UploadedFile::fake()->create('notes.pdf')])
+            ->assertSessionHasErrors('cover');
+
+        $firstUrl = $this->post('/admin/daily/cover', [
+            'day' => $day,
+            'cover' => UploadedFile::fake()->image('first.png', 320, 180),
+        ], ['Accept' => 'application/json'])->assertOk()->json('cover');
+        $this->assertNull(DailyQuizPlan::forDay($day));
+        $this->get($firstUrl)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->seed(DailyQuizPlanSeeder::class);
+        $round = DailyQuizPlan::forDay($day)->all();
+        $this->get('/admin/daily?day='.$day)->assertOk()->assertSee('Replace cover')->assertSee('Published questions');
+
+        $secondUrl = $this->post('/admin/daily/cover', [
+            'day' => $day,
+            'cover' => UploadedFile::fake()->image('replacement.jpg', 480, 270),
+        ], ['Accept' => 'application/json'])->assertOk()->json('cover');
+        $this->assertNotSame($firstUrl, $secondUrl);
+        $this->assertSame($round, DailyQuizPlan::forDay($day)->all());
+        $this->get($firstUrl)->assertOk();
+        $this->getJson('/backend/api/daily/cover')->assertExactJson(['day' => $day, 'cover' => $secondUrl]);
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->getJson('/api/offline/catalog/europe')->assertOk()->assertJsonPath('daily.'.$day.'.cover', $secondUrl);
+        $this->postJson('/api/matches', [
+            'id' => Str::uuid()->toString(), 'mode' => 'daily', 'pack' => 'europe', 'count' => 10,
+        ])->assertOk()->assertJsonPath('dailyCover', $secondUrl)->assertJsonPath('question.id', $round[0]['id']);
     }
 
     private function mix(array $round): array

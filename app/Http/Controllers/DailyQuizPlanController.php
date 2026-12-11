@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\RequireQuizAdmin;
 use App\Models\QuizMatch;
+use App\Services\DailyQuizCover;
 use App\Services\DailyQuizPlan;
 use App\Services\StreakProgress;
 use Illuminate\Contracts\View\View;
@@ -33,6 +34,7 @@ class DailyQuizPlanController extends Controller
             'day' => $day,
             'nextOpenDay' => $next->toDateString(),
             'round' => $round,
+            'cover' => DailyQuizCover::url($plan?->cover_path),
             'levels' => DailyQuizPlan::LEVELS,
             'locked' => $locked,
         ]);

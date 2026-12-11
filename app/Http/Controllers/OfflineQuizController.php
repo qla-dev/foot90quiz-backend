@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Question;
 use App\Models\QuizMatch;
 use App\Models\User;
+use App\Services\DailyQuizCover;
 use App\Services\DailyQuizPlan;
 use App\Services\Foot90Pro;
 use App\Services\QuizScoring;
@@ -38,7 +39,11 @@ class OfflineQuizController extends Controller
                 $date = $plan->day;
                 $round = DailyQuizPlan::questions($plan);
                 $ids = $round->pluck('id')->all();
-                $daily[$date] = ['ids' => $ids, 'signature' => $this->sign(['daily', $owner, $date, $ids])];
+                $daily[$date] = [
+                    'ids' => $ids,
+                    'signature' => $this->sign(['daily', $owner, $date, $ids]),
+                    'cover' => DailyQuizCover::url($plan->cover_path),
+                ];
                 if ($round->contains(fn (array $question) => $byId->get($question['id']) !== $question)) {
                     $daily[$date]['questions'] = $round->map($signQuestion)->all();
                 }
