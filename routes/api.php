@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => ['status' => 'ok']);
 Route::get('/daily/cover', [DailyQuizCoverController::class, 'current'])->middleware('throttle:60,1');
+Route::view('/daily/cover-credits', 'daily-cover-credits');
 Route::get('/daily/covers/{file}', [DailyQuizCoverController::class, 'image'])
     ->where('file', '[a-zA-Z0-9]{40}\.(jpg|jpeg|png|webp)');
 Route::get('/questions', fn () => [

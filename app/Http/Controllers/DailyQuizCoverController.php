@@ -34,6 +34,7 @@ class DailyQuizCoverController extends Controller
         return $disk->response($path, null, [
             'Cache-Control' => 'public, max-age=31536000, immutable',
             'X-Content-Type-Options' => 'nosniff',
+            'Link' => '<'.url('/backend/api/daily/cover-credits').'>; rel="describedby"',
         ]);
     }
 
