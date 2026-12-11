@@ -2,6 +2,14 @@
 
 return [
 
+    'chatgpt_plan' => [
+        'client_id' => env('CHATGPT_PLAN_CLIENT_ID'),
+        'client_secret' => env('CHATGPT_PLAN_CLIENT_SECRET'),
+        'auth_method' => env('CHATGPT_PLAN_CLIENT_AUTH', 'client_secret_post'),
+        'callback' => env('CHATGPT_PLAN_CALLBACK'),
+        'model' => env('CHATGPT_PLAN_MODEL'),
+    ],
+
     'revenuecat' => [
         'secret_key' => env('QUIZ_REVENUECAT_SECRET_KEY'),
         'public_key' => env('QUIZ_REVENUECAT_PUBLIC_KEY', 'appl_anBImHZdkXusQMpLGpXbnFLABPX'),

@@ -67,6 +67,20 @@ their offline download after new dates are published. Run
 `php artisan db:seed --class=DailyQuizPlanSeeder --force` to publish the original
 December 12–14 rounds from `database/seeders/daily-rounds.json`.
 
+## CMS drafting with ChatGPT
+
+Open **AI drafts** after signing in to the quiz admin. **Draft JSON** can be
+copied or applied to the editor and then reviewed before saving. There is also
+a JSON paste workflow for drafts created outside the CMS.
+
+The sidebar's chat uses an approved Sign in with ChatGPT client with plan-usage
+permission. For hosted access, use the [OpenAI partner interest form](https://openai.com/form/sign-in-with-chatgpt-interest/).
+Once approved, register `https://foot90quiz.app/admin/chatgpt/callback` and set
+the matching `CHATGPT_PLAN_CLIENT_ID` and `CHATGPT_PLAN_CALLBACK` environment
+variables. Set `CHATGPT_PLAN_CLIENT_SECRET` and `CHATGPT_PLAN_CLIENT_AUTH`
+according to the issued OAuth client. An optional `CHATGPT_PLAN_MODEL` pins a
+model slug. Rebuild Laravel's config cache after configuring the connection.
+
 ## API smoke checks
 
 Country standings use the client IP Laravel sees at sign-in and save its two-letter country code. Existing players without a country can acquire one on their next authenticated request. The default lookup service is Country.is. Set `QUIZ_COUNTRY_URL` to an IP-to-country endpoint with the same response format to use a different provider.

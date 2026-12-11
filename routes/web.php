@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminChatGptController;
 use App\Http\Controllers\DailyQuizCoverController;
 use App\Http\Controllers\DailyQuizPlanController;
 use App\Http\Controllers\QuestionAdminController;
@@ -22,6 +23,10 @@ foreach (['admin' => 'quiz-admin.', 'backend/admin' => 'backend.quiz-admin.'] as
             Route::get('/daily/default-image', [DailyQuizCoverController::class, 'defaultImage'])->name('daily.cover.default');
             Route::post('/daily/cover', [DailyQuizCoverController::class, 'save'])->name('daily.cover.save');
             Route::post('/logout', 'logout')->name('logout');
+            Route::get('/chatgpt/connect', [AdminChatGptController::class, 'connect'])->middleware('throttle:12,1')->block(100, 10)->name('chatgpt.connect');
+            Route::get('/chatgpt/callback', [AdminChatGptController::class, 'callback'])->middleware('throttle:12,1')->block(100, 10)->name('chatgpt.callback');
+            Route::post('/chatgpt/disconnect', [AdminChatGptController::class, 'disconnect'])->block(100, 10)->name('chatgpt.disconnect');
+            Route::post('/chatgpt/message', [AdminChatGptController::class, 'message'])->middleware('throttle:10,1')->block(100, 10)->name('chatgpt.message');
             Route::get('/questions/new', 'edit')->name('create');
             Route::post('/questions', 'save')->name('store');
             Route::get('/questions/{question}/edit', 'edit')->name('edit');

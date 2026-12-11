@@ -46,6 +46,7 @@ class QuestionAdminController extends Controller
     public function logout(Request $request): RedirectResponse
     {
         Auth::guard(RequireQuizAdmin::GUARD)->logout();
+        AdminChatGptController::forget($request);
         $request->session()->forget(RequireQuizAdmin::SESSION_KEY);
         $request->session()->regenerate(true);
 

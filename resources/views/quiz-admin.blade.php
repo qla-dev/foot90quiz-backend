@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $screen === 'daily' ? 'Daily Challenge' : 'Question bank' }} · Foot90Quiz</title>
     @if($screen === 'daily')<link rel="stylesheet" href="{{ asset('admin-assets/flatpickr/flatpickr.min.css') }}">@endif
+    @unless($screen === 'login')<link rel="stylesheet" href="{{ asset('admin-assets/quiz-ai.css') }}">@endunless
     <style>
         :root { color-scheme: dark; --page: #091311; --panel: #12201c; --line: #2b3d35; --text: #f1f5ee; --muted: #a8b9ae; --accent: #c7ff64; }
         * { box-sizing: border-box; }
@@ -94,7 +95,10 @@
     <div class="top">
         <a class="brand" href="{{ $adminRoute('index') }}">Foot<span>90</span>Quiz</a>
         @unless($screen === 'login')
-            <form method="post" action="{{ $adminRoute('logout') }}">@csrf<button class="button">Sign out</button></form>
+            <div class="actions">
+                <button id="open-quiz-ai" class="button" type="button" aria-haspopup="dialog" aria-controls="quiz-ai">AI drafts</button>
+                <form method="post" action="{{ $adminRoute('logout') }}">@csrf<button class="button">Sign out</button></form>
+            </div>
         @endunless
     </div>
 </header>
@@ -146,7 +150,7 @@
                     </div>
                 </div>
             </form>
-            <form class="panel editor" style="margin-top: 12px" method="post" action="{{ $adminRoute('daily.save') }}">
+            <form id="daily-questions-form" class="panel editor" style="margin-top: 12px" method="post" action="{{ $adminRoute('daily.save') }}">
                 @csrf
                 <input type="hidden" name="day" value="{{ $day }}">
                 @php($labels = [1 => 'Easy', 2 => 'Medium', 3 => 'Hard'])
@@ -167,7 +171,7 @@
                     <ol class="daily-round">
                         @foreach($levels as $index => $level)
                             <li>
-                                <fieldset class="editor">
+                                <fieldset class="editor" data-ai-daily-slot="{{ $level }}">
                                     <legend>{{ $labels[$level] }}</legend>
                                     <label>Question <input name="questions[{{ $index }}][prompt]" value="{{ old('questions.'.$index.'.prompt') }}" maxlength="400" required></label>
                                     @foreach(['A', 'B', 'C', 'D'] as $choice => $letter)
@@ -197,7 +201,7 @@
                 <h1>{{ $question?->exists ? 'Edit question' : 'Add question' }}</h1>
                 <a href="{{ $adminRoute('index') }}">Question bank</a>
             </div>
-            <form class="panel editor" method="post" action="{{ $question?->exists ? $adminRoute('update', $question) : $adminRoute('store') }}">
+            <form id="question-edit-form" class="panel editor" method="post" action="{{ $question?->exists ? $adminRoute('update', $question) : $adminRoute('store') }}">
                 @csrf
                 @if($question?->exists) @method('PUT') @endif
                 @if($errors->any())
@@ -290,6 +294,10 @@
         </div>
     @endif
 </main>
+@unless($screen === 'login')
+    @include('quiz-chatgpt-sidebar')
+    <script src="{{ asset('admin-assets/quiz-ai.js') }}" defer></script>
+@endunless
 @if($screen === 'daily')
     <script src="{{ asset('admin-assets/flatpickr/flatpickr.min.js') }}"></script>
     <script>
