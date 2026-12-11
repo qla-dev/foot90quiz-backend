@@ -26,7 +26,7 @@ class OfflineQuizTest extends TestCase
         $catalog = $this->getJson('/backend/api/offline/catalog/europe')->assertOk()->json();
         $day = $catalog['from'];
         $daily = $catalog['daily'][$day];
-        $questions = collect($catalog['questions'])->keyBy('question.id');
+        $questions = collect($daily['questions'])->keyBy('question.id');
         $answers = array_map(function (string $id) use ($questions) {
             $item = $questions[$id];
 

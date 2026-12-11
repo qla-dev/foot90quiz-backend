@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\RequireQuizAdmin;
 use App\Models\QuizMatch;
 use App\Services\DailyQuizPlan;
-use App\Services\QuizQuestionSelection;
 use App\Services\StreakProgress;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -35,8 +34,6 @@ class DailyQuizPlanController extends Controller
             'nextOpenDay' => $next->toDateString(),
             'round' => $round,
             'levels' => DailyQuizPlan::LEVELS,
-            'candidates' => $locked ? collect() : QuizQuestionSelection::pool('europe')->sortBy('prompt')
-                ->groupBy(QuizQuestionSelection::difficulty(...)),
             'locked' => $locked,
         ]);
     }
@@ -47,7 +44,6 @@ class DailyQuizPlanController extends Controller
         $input = $request->validate([
             'day' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$today],
             'questions' => ['required', 'array', 'list', 'size:10'],
-            'questions.*' => ['required', 'string', 'max:80', 'distinct'],
         ]);
         DailyQuizPlan::publish($input['day'], $input['questions']);
 

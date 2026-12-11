@@ -60,12 +60,12 @@ admin or change their password. The command prompts for the password and stores
 its hash in the `quiz_admins` table. The web edition reads its European and World
 packs from `/api/questions`.
 
-Use `/admin/daily` to publish 2 easy, 2 medium and 6 hard questions for a
-Sarajevo calendar date. Online matches and offline downloads use the published
-snapshot. Players can refresh their offline download after new dates are
-published. After refreshing the question catalogue, run
-`php artisan db:seed --class=DailyQuizPlanSeeder --force` to publish the prepared
-December 12–14 rounds.
+Use `/admin/daily` to write and publish 2 easy, 2 medium and 6 hard questions
+exclusively for a Sarajevo calendar date. The published questions live with the
+daily round and are shared by online and offline play. Players can refresh
+their offline download after new dates are published. Run
+`php artisan db:seed --class=DailyQuizPlanSeeder --force` to publish the original
+December 12–14 rounds from `database/seeders/daily-rounds.json`.
 
 ## API smoke checks
 

@@ -118,18 +118,28 @@
                 @elseif($locked)
                     <p class="muted">This date is closed.</p>
                 @else
-                    <h2>Choose 10 questions</h2>
-                    <p class="muted">Pick 2 easy, 2 medium and 6 hard questions. Publishing locks the round for everyone, including offline players.</p>
+                    <h2>Write 10 original questions</h2>
+                    <p class="muted">Write 2 easy, 2 medium and 6 hard questions exclusively for this challenge. Publishing locks the round for everyone, including offline players.</p>
                     <ol class="daily-round">
                         @foreach($levels as $index => $level)
-                            <li><label>{{ $labels[$level] }}
-                                <select name="questions[]" required>
-                                    <option value="">Choose a question</option>
-                                    @foreach($candidates->get($level, []) as $question)
-                                        <option value="{{ $question['id'] }}" @selected(old('questions.'.$index) === $question['id'])>{{ $question['prompt'] }} ({{ $question['id'] }})</option>
+                            <li>
+                                <fieldset class="editor">
+                                    <legend>{{ $labels[$level] }}</legend>
+                                    <label>Question <input name="questions[{{ $index }}][prompt]" value="{{ old('questions.'.$index.'.prompt') }}" maxlength="400" required></label>
+                                    @foreach(['A', 'B', 'C', 'D'] as $choice => $letter)
+                                        <label>Choice {{ $letter }} <input name="questions[{{ $index }}][options][]" value="{{ old('questions.'.$index.'.options.'.$choice) }}" maxlength="200" required></label>
                                     @endforeach
-                                </select>
-                            </label></li>
+                                    <label>Correct choice
+                                        <select name="questions[{{ $index }}][answer]" required>
+                                            <option value="">Choose the correct answer</option>
+                                            @foreach(['A', 'B', 'C', 'D'] as $choice => $letter)
+                                                <option value="{{ $choice }}" @selected((string) old('questions.'.$index.'.answer') === (string) $choice)>{{ $letter }}</option>
+                                            @endforeach
+                                        </select>
+                                    </label>
+                                    <label>Answer explanation <textarea name="questions[{{ $index }}][fact]" maxlength="600" required>{{ old('questions.'.$index.'.fact') }}</textarea></label>
+                                </fieldset>
+                            </li>
                         @endforeach
                     </ol>
                     <button class="button primary">Publish challenge</button>
