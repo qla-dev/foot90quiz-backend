@@ -7,18 +7,15 @@ use Illuminate\Support\Facades\DB;
 
 class QuizScoring
 {
-    public const CORRECT = 2;
-    public const INCORRECT = 1;
-    public const WIN = 5;
+    public const CORRECT = 1;
 
-    public static function correctAnswer(int $remainingMs, int $seconds, int $combo): int
-    {
-        return self::CORRECT + (int) ($remainingMs >= $seconds * 500) + (int) ($combo >= 3);
-    }
+    public const LEGACY_CORRECT = 2;
+
+    public const WIN = 5;
 
     public static function totals(?int $userId = null): Builder
     {
-        $solo = DB::table('quiz_matches')->selectRaw('user_id, COALESCE(xp, correct * ?) AS xp', [self::CORRECT]);
+        $solo = DB::table('quiz_matches')->selectRaw('user_id, COALESCE(xp, correct * ?) AS xp', [self::LEGACY_CORRECT]);
         if ($userId === null) {
             $solo->where('offline', false);
         }

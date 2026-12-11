@@ -68,7 +68,7 @@ class StreakProgress
         foreach ($liveDays as $live) {
             if ($live->day <= $todayKey) {
                 $days[$live->day] = ['correct' => (int) $live->correct, 'dailyCompleted' => false];
-                $xpByDay[$live->day] = (int) ($live->xp ?? $live->correct * QuizScoring::CORRECT);
+                $xpByDay[$live->day] = (int) ($live->xp ?? $live->correct * QuizScoring::LEGACY_CORRECT);
             }
         }
         foreach ($matches as $match) {
@@ -82,7 +82,7 @@ class StreakProgress
 
             foreach (json_decode($match->answers, true, flags: JSON_THROW_ON_ERROR) as $answer) {
                 $correct = ($answer['combo'] ?? 0) > 0;
-                $xp = $answer['xp'] ?? ($correct ? QuizScoring::CORRECT : 0);
+                $xp = $answer['xp'] ?? ($correct ? QuizScoring::LEGACY_CORRECT : 0);
                 if ($xp === 0) {
                     continue;
                 }

@@ -32,6 +32,8 @@ class OfflineQuizTest extends TestCase
 
             return $item + ['choice' => $item['question']['answer'], 'remainingMs' => 20000];
         }, $daily['ids']);
+        $answers[0]['choice'] = ($answers[0]['choice'] + 1) % 4;
+        $answers[1]['remainingMs'] = 0;
         $payload = [
             'id' => Str::uuid()->toString(),
             'mode' => 'daily',
@@ -53,12 +55,14 @@ class OfflineQuizTest extends TestCase
         $this->postJson('/backend/api/offline/matches', $payload)->assertUnprocessable();
         DB::table('daily_quiz_plans')->where('day', $day)->update(['questions' => $snapshot]);
 
-        $this->postJson('/backend/api/offline/matches', $payload)->assertOk()->assertJsonPath('status', 'recorded');
-        $this->postJson('/backend/api/offline/matches', $payload)->assertOk()->assertJsonPath('status', 'alreadyRecorded');
+        $this->postJson('/backend/api/offline/matches', $payload)->assertOk()
+            ->assertJsonPath('status', 'recorded')->assertJsonPath('points', 8);
+        $this->postJson('/backend/api/offline/matches', $payload)->assertOk()
+            ->assertJsonPath('status', 'alreadyRecorded')->assertJsonPath('points', 8);
         $this->postJson('/backend/api/offline/matches', array_replace($payload, ['id' => Str::uuid()->toString()]))
             ->assertOk()->assertJsonPath('status', 'alreadyRecorded');
-        $this->getJson('/backend/api/profile')->assertOk()->assertJsonPath('points', 38)
-            ->assertJsonPath('streakProgress.todayXp', 38)->assertJsonPath('streakProgress.days.0.dailyCompleted', true);
+        $this->getJson('/backend/api/profile')->assertOk()->assertJsonPath('points', 8)
+            ->assertJsonPath('streakProgress.todayXp', 8)->assertJsonPath('streakProgress.days.0.dailyCompleted', true);
         $this->getJson('/backend/api/leaderboard')->assertOk()->assertExactJson([]);
         $this->assertDatabaseCount('quiz_matches', 1);
     }

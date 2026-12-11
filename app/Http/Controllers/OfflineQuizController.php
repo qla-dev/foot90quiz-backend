@@ -96,7 +96,10 @@ class OfflineQuizController extends Controller
         return DB::transaction(function () use ($input, $owner, $mode, $pack, $day, $count) {
             User::lockForUpdate()->findOrFail($owner);
             $existing = QuizMatch::where('user_id', $owner)->find($input['id']);
-            if ($existing || ($mode === 'daily' && QuizMatch::where('user_id', $owner)->where('daily_date', $day)->exists())) {
+            if ($existing) {
+                return ['status' => 'alreadyRecorded', 'points' => $existing->earnedXp()];
+            }
+            if ($mode === 'daily' && QuizMatch::where('user_id', $owner)->where('daily_date', $day)->exists()) {
                 return ['status' => 'alreadyRecorded'];
             }
 
@@ -114,7 +117,7 @@ class OfflineQuizController extends Controller
                 $choice = $remaining > 0 && $entry['choice'] !== null ? (int) $entry['choice'] : null;
                 $right = $choice === $question['answer'];
                 $combo = $right ? $combo + 1 : 0;
-                $earned = $right ? QuizScoring::correctAnswer($remaining, $seconds, $combo) : ($choice === null ? 0 : QuizScoring::INCORRECT);
+                $earned = $right ? QuizScoring::CORRECT : 0;
                 $total += $earned;
                 $correct += (int) $right;
                 $answers[] = ['choice' => $choice, 'combo' => $combo, 'xp' => $earned, 'day' => $day];
@@ -147,7 +150,7 @@ class OfflineQuizController extends Controller
                 'finished_at' => $finished,
             ]);
 
-            return ['status' => 'recorded'];
+            return ['status' => 'recorded', 'points' => $total];
         }, 3);
     }
 

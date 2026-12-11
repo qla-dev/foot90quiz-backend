@@ -72,16 +72,17 @@ class QuizScoringTest extends TestCase
 
         Sanctum::actingAs($guest);
         $this->postJson($base.'/answer', ['position' => 0, 'choice' => 1])
-            ->assertOk()->assertJsonPath('phase', 'review')->assertJsonPath('players.1.score', 1);
-        $this->getJson('/backend/api/profile')->assertOk()->assertJsonPath('points', 1)
-            ->assertJsonPath('streakProgress.todayXp', 1)->assertJsonPath('streakProgress.days.0.correct', 0);
+            ->assertOk()->assertJsonPath('phase', 'review')
+            ->assertJsonPath('players.0.score', 1)->assertJsonPath('players.1.score', 0);
+        $this->getJson('/backend/api/profile')->assertOk()->assertJsonPath('points', 0)
+            ->assertJsonPath('streakProgress.todayXp', 0)->assertJsonPath('streakProgress.days.0.correct', 0);
         Sanctum::actingAs($host);
         $this->postJson($base.'/next', ['position' => 0])
-            ->assertOk()->assertJsonPath('players.0.score', 8)->assertJsonPath('players.0.winBonus', 5);
-        $this->postJson($base.'/next', ['position' => 0])->assertOk()->assertJsonPath('players.0.score', 8);
+            ->assertOk()->assertJsonPath('players.0.score', 6)->assertJsonPath('players.0.winBonus', 5);
+        $this->postJson($base.'/next', ['position' => 0])->assertOk()->assertJsonPath('players.0.score', 6);
         $this->assertDatabaseCount('quiz_live_wins', 1);
-        $this->getJson('/backend/api/profile')->assertOk()->assertJsonPath('points', 8)->assertJsonPath('streakProgress.todayXp', 8);
-        $this->getJson('/backend/api/leaderboard')->assertOk()->assertJsonPath('0.score', 8);
+        $this->getJson('/backend/api/profile')->assertOk()->assertJsonPath('points', 6)->assertJsonPath('streakProgress.todayXp', 6);
+        $this->getJson('/backend/api/leaderboard')->assertOk()->assertJsonPath('0.score', 6);
     }
 
     public function test_legacy_scores_are_credited_at_two_xp_per_correct_answer(): void
@@ -106,7 +107,7 @@ class QuizScoringTest extends TestCase
         $this->assertSame(1020, $match->refresh()->points);
     }
 
-    public function test_wrong_solo_answers_earn_one_xp_and_timeouts_earn_none(): void
+    public function test_solo_xp_only_rewards_correct_answers_with_one_point_each(): void
     {
         $this->freezeTime();
         $player = User::factory()->connected()->create();
@@ -116,22 +117,27 @@ class QuizScoringTest extends TestCase
             'user_id' => $player->id,
             'mode' => 'solo',
             'pack' => 'europe',
-            'questions' => [$question, $question],
+            'questions' => array_fill(0, 5, $question),
             'answers' => [],
             'xp' => 0,
-            'question_count' => 2,
+            'question_count' => 5,
             'deadline' => now()->addSeconds(30),
         ]);
         Sanctum::actingAs($player);
         $base = '/backend/api/matches/'.$match->id;
         $this->postJson($base.'/answer', ['position' => 0, 'choice' => 1])
-            ->assertOk()->assertJsonPath('points', 1)->assertJsonPath('correct', 0);
-        $this->postJson($base.'/answer', ['position' => 0, 'choice' => 1])->assertOk()->assertJsonPath('points', 1);
+            ->assertOk()->assertJsonPath('points', 0)->assertJsonPath('correct', 0);
+        $this->postJson($base.'/answer', ['position' => 0, 'choice' => 1])->assertOk()->assertJsonPath('points', 0);
         $this->postJson($base.'/next', ['position' => 0])->assertOk()->assertJsonPath('position', 1);
         $this->travel(31)->seconds();
         $this->postJson($base.'/answer', ['position' => 1, 'choice' => 0])
-            ->assertOk()->assertJsonPath('finished', true)->assertJsonPath('points', 1);
+            ->assertOk()->assertJsonPath('points', 0);
+        foreach ([2, 3, 4] as $position) {
+            $this->postJson($base.'/next', ['position' => $position - 1])->assertOk()->assertJsonPath('position', $position);
+            $this->postJson($base.'/answer', ['position' => $position, 'choice' => 0])
+                ->assertOk()->assertJsonPath('points', $position - 1)->assertJsonPath('finished', $position === 4);
+        }
         $this->getJson('/backend/api/profile')->assertOk()
-            ->assertJsonPath('points', 1)->assertJsonPath('streakProgress.todayXp', 1);
+            ->assertJsonPath('points', 3)->assertJsonPath('streakProgress.todayXp', 3);
     }
 }

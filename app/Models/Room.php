@@ -36,7 +36,7 @@ class Room extends Model
 
     public static function playerXp(array $player): int
     {
-        return $player['xp'] ?? $player['score'] * QuizScoring::CORRECT;
+        return $player['xp'] ?? $player['score'] * QuizScoring::LEGACY_CORRECT;
     }
 
     public function snapshot(int $playerId): array
@@ -57,7 +57,7 @@ class Room extends Model
                 'id' => (int) $id,
                 'name' => $player['name'],
                 'score' => self::playerXp($player) - ($phase === 'playing' && isset($this->answers[$id])
-                    ? ($player['lastXp'] ?? ($this->answers[$id] === $question['answer'] ? QuizScoring::CORRECT : 0)) : 0),
+                    ? ($player['lastXp'] ?? ($this->answers[$id] === $question['answer'] ? QuizScoring::LEGACY_CORRECT : 0)) : 0),
                 'winBonus' => $player['winBonus'] ?? 0,
                 'host' => (int) $id === $this->host_id,
             ])->values()->all(),

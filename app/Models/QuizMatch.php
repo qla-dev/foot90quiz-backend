@@ -46,7 +46,7 @@ class QuizMatch extends Model
 
     public function earnedXp(): int
     {
-        return $this->xp ?? $this->correct * QuizScoring::CORRECT;
+        return $this->xp ?? $this->correct * QuizScoring::LEGACY_CORRECT;
     }
 
     public function snapshot(): array

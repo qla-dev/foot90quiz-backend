@@ -147,8 +147,7 @@ class QuizController extends Controller
         $choice = $remainingMs === 0 ? null : $choice;
         $correct = $choice === $match->questions[$match->position]['answer'];
         $combo = $correct ? 1 + ($answers[$match->position - 1]['combo'] ?? 0) : 0;
-        $earned = $correct ? QuizScoring::correctAnswer($remainingMs, $match->answerTime(), $combo)
-            : ($choice === null ? 0 : QuizScoring::INCORRECT);
+        $earned = $correct ? QuizScoring::CORRECT : 0;
         $match->xp = $match->earnedXp() + $earned;
         $answers[] = ['choice' => $choice, 'combo' => $combo, 'xp' => $earned, 'day' => self::today()->toDateString()];
         $match->answers = $answers;

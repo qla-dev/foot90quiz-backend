@@ -149,14 +149,7 @@ class RoomController extends Controller
                             $room->answers = $room->answers + [$playerId => $choice];
                             $correct = $choice === $room->questions[$room->position]['answer'];
                             $player = &$players[$playerId];
-                            $xp = QuizScoring::INCORRECT;
-                            if ($correct) {
-                                $combo = ($player['lastCorrectPosition'] ?? -2) === $room->position - 1
-                                    ? $player['combo'] + 1 : 1;
-                                $xp = QuizScoring::correctAnswer($remaining, $room->seconds, $combo);
-                                $player['combo'] = $combo;
-                                $player['lastCorrectPosition'] = $room->position;
-                            }
+                            $xp = $correct ? QuizScoring::CORRECT : 0;
                             $player['xp'] = Room::playerXp($player) + $xp;
                             $player['lastXp'] = $xp;
                             unset($player);
